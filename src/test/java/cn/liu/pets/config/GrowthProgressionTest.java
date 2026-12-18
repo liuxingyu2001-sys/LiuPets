@@ -50,6 +50,8 @@ class GrowthProgressionTest {
         assertEquals(60, growth.stages().get(1).health());
         assertEquals("base_wolf", growth.modelAt(1, "base_wolf"));
         assertEquals("awakened_wolf", growth.modelAt(2, "base_wolf"));
+        assertEquals(List.of("base_wolf"), growth.unlockedModels(1, "base_wolf"));
+        assertEquals(List.of("base_wolf", "awakened_wolf"), growth.unlockedModels(2, "base_wolf"));
     }
 
     @Test

@@ -132,7 +132,8 @@ public final class PetMenus implements Listener {
             var feedLore = new ArrayList<Component>();
             feedLore.add(PetMenu.legacy("§7消耗背包中的 ").append(items.displayName(d.food()))
                     .append(PetMenu.legacy(" §7×1")));
-            feedLore.add(PetMenu.legacy("§7恢复 §a4 点生命 §7与 §d5 点亲密度"));
+            feedLore.add(PetMenu.legacy("§7恢复 §a" + plugin.feedHealing(c.bond()) + " 点生命 §7与 §d5 点亲密度"));
+            feedLore.add(PetMenu.legacy("§8亲密度达到25/50/75会提高喂食治疗量"));
             feedLore.add(PetMenu.legacy("§8潜行并手持食物右键可快速喂食"));
             menu.buttonComponents(22, foodIcon, "§d喂食伙伴", () -> {
                     if (stillActive(p, c)) plugin.feed(p);
@@ -146,7 +147,8 @@ public final class PetMenus implements Listener {
                     p.sendMessage("§e暂时无法召回，请稍后再试");
                     reopenCompanion(p, petId);
                 }
-            }, "§7将伙伴传送到你身边并恢复跟随", "§7冷却时间 §f2 秒");
+            }, "§7将伙伴传送到你身边并恢复跟随",
+                    "§7冷却时间 §f" + Text.number(plugin.recallCooldown(c.bond()) / 20.0) + " 秒");
 
         if (d.mountable()) {
             menu.button(38, new ItemStack(Material.SADDLE), c.riding() ? "§e离开坐骑" : "§a骑乘伙伴", () -> {
@@ -458,6 +460,8 @@ public final class PetMenus implements Listener {
             boolean here = current != null && current.pet().id().equals(d.id());
             int slot = 10 + (i / 7) * 9 + i % 7;
             var progress = plugin.progress(p, d.id()).orElseThrow();
+            var unlockedModels = d.growth().unlockedModels(progress.level(), d.model());
+            int totalModels = d.growth().unlockedModels(d.growth().stages().size(), d.model()).size();
             var icon = items.icon(d.customIcon(), d.icon(), d.modelData());
             if (here) icon.editMeta(m -> m.setEnchantmentGlintOverride(true));
             var lore = new ArrayList<String>();
@@ -466,6 +470,7 @@ public final class PetMenus implements Listener {
             lore.add(owned ? "§c♥ §f" + (int)progress.maxHealth() + "   §eLv." + progress.level()
                     + "   §d亲密度 §f" + plugin.affinity(p,d.id())
                     : "§c基础生命 §f" + (int)progress.maxHealth() + "   §8· §7初始等级 §fLv." + progress.level());
+            lore.add("§d外观收藏 §f" + unlockedModels.size() + " / " + totalModels);
             lore.add("");
             if (owned) {
                 lore.add("§e左键 §7查看详情");
@@ -496,6 +501,9 @@ public final class PetMenus implements Listener {
         boolean here = c != null && c.pet().id().equals(d.id());
         boolean owned = plugin.owned(p,d.id());
         var progress = plugin.progress(p, d.id()).orElseThrow();
+        var stage = d.growth().stages().get(progress.level() - 1);
+        var unlockedModels = d.growth().unlockedModels(progress.level(), d.model());
+        var allModels = d.growth().unlockedModels(d.growth().stages().size(), d.model());
         long wait = Math.max(0, (plugin.respawnAt(p,d) - System.currentTimeMillis() + 999) / 1000);
         int filled = progress.nextThreshold() < 0 ? 10 : (int) (10L * (progress.experience() - progress.threshold())
                 / (progress.nextThreshold() - progress.threshold()));
@@ -509,8 +517,9 @@ public final class PetMenus implements Listener {
         menu.button(15, new ItemStack(Material.CLOCK), "§b伙伴状态", null,
                 status,
                 plugin.requirement(p,d),
-                "§7每秒恢复 §c" + d.growth().stages().get(progress.level()-1).regeneration() + " ♥",
-                d.combat().enabled() ? "§c战斗协助 §f伤害 " + Text.number(d.combat().damage()) + " §7· §f范围 " + Text.number(d.combat().range()) + " 格"
+                "§7每秒恢复 §c" + stage.regeneration() + " ♥",
+                d.combat().enabled() ? "§c战斗协助 §f伤害 " + Text.number(d.combat().damage() * stage.damageMultiplier())
+                        + " §7· §f范围 " + Text.number(d.combat().range()) + " 格"
                         : "§7战斗协助 §8未启用");
         var lore = new ArrayList<Component>();
         for (String line : d.description()) lore.add(PetMenu.legacy(line));
@@ -518,6 +527,8 @@ public final class PetMenus implements Listener {
         if (!owned) lore.add(PetMenu.legacy("§c尚未解锁"));
         lore.add(PetMenu.legacy("§c♥ §f" + (here ? Math.ceil(c.health()) + " / " : "") + progress.maxHealth()));
         lore.add(PetMenu.legacy("§d亲密度 §f" + plugin.affinity(p,d.id()) + " / 100"));
+        lore.add(PetMenu.legacy("§d外观收藏 §f" + unlockedModels.size() + " / " + allModels.size() + " §7· §f"
+                + String.join("、", unlockedModels.stream().map(id -> id.isBlank() ? "原版" : id).toList())));
         lore.add(PetMenu.legacy("§7跟随距离 §f" + Text.number(d.distance()) + " 格"));
         if (d.food().isBlank()) {
             lore.add(PetMenu.legacy("§7无需喂食"));

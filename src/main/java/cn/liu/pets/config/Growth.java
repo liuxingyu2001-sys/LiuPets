@@ -3,6 +3,7 @@ package cn.liu.pets.config;
 import org.bukkit.configuration.ConfigurationSection;
 
 import java.util.List;
+import java.util.LinkedHashSet;
 import java.util.TreeMap;
 
 /** Immutable level thresholds and rewards; player data is handled by the storage layer. */
@@ -48,5 +49,15 @@ public record Growth(List<Stage> stages, int killXp, int feedXp) {
             if (!stages.get(i).model().isBlank()) model = stages.get(i).model();
         }
         return model;
+    }
+
+    /** Distinct appearance variants unlocked up to a level, starting with the base appearance. */
+    public List<String> unlockedModels(int level, String baseModel) {
+        var models = new LinkedHashSet<String>();
+        models.add(baseModel == null ? "" : baseModel);
+        for (int i = 0; i < stages.size() && i < Math.max(0, level); i++) {
+            if (!stages.get(i).model().isBlank()) models.add(stages.get(i).model());
+        }
+        return List.copyOf(models);
     }
 }

@@ -199,6 +199,14 @@ public final class PetService implements LiuPetsAPI {
         return 40;
     }
 
+    /** Higher affinity makes a successful feeding restore more health. */
+    public int feedHealing(int bond) {
+        if (bond >= 75) return 12;
+        if (bond >= 50) return 8;
+        if (bond >= 25) return 6;
+        return 4;
+    }
+
     public boolean mount(Player player) {
         var c = active.get(player.getUniqueId());
         if (c == null || !c.pet.mountable() || !available(player,c.pet.id()) || !c.mob.isValid()
@@ -633,9 +641,10 @@ public final class PetService implements LiuPetsAPI {
             if (foodSlot == 40) inventory.setItemInOffHand(remainder);
             else inventory.setItem(foodSlot, remainder);
         }
+        int healing = feedHealing(level);
         level = Math.min(100, level + 5);
         setAffinity(player, c.pet.id(), level);
-        c.mob.setHealth(Math.min(c.mob.getMaxHealth(), c.mob.getHealth() + 4));
+        c.mob.setHealth(Math.min(c.mob.getMaxHealth(), c.mob.getHealth() + healing));
         SkillPlan.hearts(c.mob);
         publish(player, Action.FEED, c.pet, null, Integer.toString(level));
         grantExperience(player, c.pet.id(), c.pet.growth().feedXp());
