@@ -1,6 +1,7 @@
 # 鹿灵哈娜 —— 新版 LiuPets 宠物配置样例（需要 MythicMobs 5.14、ModelEngine R4.1 和 Hana.bbmodel）
 # 使用方式：部署到 plugins/LiuPets/Pets/ 后执行 /pets reload。
 # 技能仍由现有 MythicMobs 的 Pet_Hana_Skill_* 与 Pet_Interact_Hana 提供；
+# 自动半血治疗使用同目录 LiuPets_Hana_Support.yml 中的 LiuPets_Hana_HealCheck，请一并放入 MythicMobs 技能目录。
 # 这是新格式的宠物定义，不要再保留旧配置里会被拒绝的 MythicMob: Pet_Hana 字段。
 Id: Pet_Hana
 Name: 鹿灵哈娜
@@ -43,6 +44,8 @@ Skills:
     # 与旧宠物形态一致，每 2 秒从四个战斗技能中随机施放一个。
     # 原技能的 incombat/offgcd/距离条件由 LiuPets 的战斗目标与冷却上下文提供。
     '40': random:mm:Pet_Hana_Skill_Sword,mm:Pet_Hana_Skill_Magicsmash,mm:Pet_Hana_Skill_Explode,mm:Pet_Hana_Skill_Leap
+    # 每 5 秒检查一次；只有 Hana 生命低于 50% 时才会通过条件并进入真实治疗技能。
+    '100': mm:LiuPets_Hana_HealCheck
 
 Levels:
   common:

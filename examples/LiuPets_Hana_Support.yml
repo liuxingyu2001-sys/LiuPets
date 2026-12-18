@@ -1,0 +1,9 @@
+# LiuPets Hana 辅助施法包装。
+# 放到 MythicMobs 的 skills 或 pack 的 Skills 目录，然后执行 /mm reload 与 /pets reload。
+# 原版 Pet_Hana_Skill_Heal 需要 offgcd 与 incombat，旧魔物的 onTimer 用 healthpercent 控制半血才治疗。
+# 新版由 LiuPets 的 Timer 触发此包装，保留“宠物生命低于 50% 才自动治疗”的规则。
+LiuPets_Hana_HealCheck:
+  Conditions:
+  - healthpercent{p=<50%}
+  Skills:
+  - skill{s=Pet_Hana_Skill_Heal} @self
