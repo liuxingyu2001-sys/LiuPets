@@ -1,0 +1,39 @@
+Id: fox
+Name: 小狐狸
+Entity: FOX
+Icon:
+  Material: SWEET_BERRIES
+  # CraftEngine: garden:fox_icon
+Food: SWEET_BERRIES
+# Model: forest_fox
+# Permission: liupets.pet.fox
+Health: 24
+Speed: 0.30
+Distance: 5
+TeleportDistance: 24
+Skills:
+  Spawn: hearts
+  Interact: hearts
+  Signals:
+    治疗: heal:4
+  Timer:
+    '200': hearts
+  # Attack: mm:FoxFire
+  # Damaged: mm:FoxShield
+Experience:
+  Kill: 10
+  Feed: 5
+Levels:
+  start:
+    Name: 初识
+    ExperienceThreshold: 0
+    MaxHealth: 24
+    Cooldowns:
+      Respawn: 15
+  friend:
+    Name: 挚友
+    ExperienceThreshold: 100
+    MaxHealth: 32
+    Regeneration: 0.5
+    Cooldowns:
+      Respawn: 10

@@ -1,0 +1,4 @@
+target/
+migration/
+.idea/
+*.iml

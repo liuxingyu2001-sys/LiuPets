@@ -1,0 +1,15 @@
+name: '${project.name}'
+version: '${project.version}'
+main: cn.liu.pets.LiuPets
+api-version: '1.21'
+softdepend: [ModelEngine, MythicMobs, CraftEngine, mcMMO, PlaceholderAPI]
+commands:
+  liupets:
+    aliases: [pets, lpets]
+    description: 打开宠物菜单
+    permission: liupets.use
+permissions:
+  liupets.use:
+    default: true
+  liupets.admin:
+    default: op

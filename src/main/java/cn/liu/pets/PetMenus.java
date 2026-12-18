@@ -1,0 +1,221 @@
+package cn.liu.pets;
+
+import org.bukkit.Bukkit;
+import org.bukkit.Material;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryHolder;
+import org.bukkit.inventory.ItemStack;
+import java.util.*;
+
+final class PetMenus implements Listener {
+    private final LiuPets plugin;
+    private Map<String,Definition> pets = Map.of();
+    private PetItems items;
+
+    PetMenus(LiuPets plugin) { this.plugin = plugin; }
+
+    void refresh(Map<String,Definition> pets, PetItems items) {
+        this.pets = pets;
+        this.items = items;
+    }
+
+    private boolean stillActive(Player p, LiuPetsAPI.ActivePet expected) {
+        return expected != null && plugin.active(p.getUniqueId())
+                .map(state -> state.entity().equals(expected.entity())).orElse(false);
+    }
+
+    private enum Filter {
+        ALL("全部伙伴", Material.BOOK, 2),
+        FAVORITES("我的收藏", Material.NETHER_STAR, 4),
+        MOUNTS("我的坐骑", Material.SADDLE, 6);
+
+        final String title;
+        final Material icon;
+        final int slot;
+
+        Filter(String title, Material icon, int slot) {
+            this.title = title;
+            this.icon = icon;
+            this.slot = slot;
+        }
+    }
+
+    private final class Menu implements InventoryHolder {
+        final Map<String,Definition> catalog = pets;
+        final Inventory inv;
+        final Map<Integer,Runnable> actions = new HashMap<>();
+
+        Menu(String title) {
+            inv = Bukkit.createInventory(this, 54, title);
+            for (int i = 0; i < 54; i++) {
+                if (i < 9 || i >= 45 || i % 9 == 0 || i % 9 == 8)
+                    button(i, new ItemStack(i % 9 == 0 || i % 9 == 8
+                            ? Material.CYAN_STAINED_GLASS_PANE : Material.GRAY_STAINED_GLASS_PANE), " ", null);
+            }
+        }
+
+        public Inventory getInventory() { return inv; }
+
+        void button(int slot, ItemStack item, String title, Runnable action, String... lore) {
+            item.editMeta(meta -> {
+                meta.setDisplayName(title);
+                meta.setLore(Arrays.asList(lore));
+            });
+            inv.setItem(slot, item);
+            if (action != null) actions.put(slot, action);
+        }
+    }
+
+    void open(Player p, int page) { open(p, page, Filter.ALL); }
+
+    void favorites(Player p) { open(p, 0, Filter.FAVORITES); }
+
+    void showDetails(Player player, Definition pet) { details(player, pet, 0, 0, Filter.ALL); }
+
+    private void open(Player p, int page, Filter filter) {
+        var list = pets.values().stream().filter(d -> plugin.owned(p,d.id()))
+                .filter(d -> switch (filter) {
+                    case ALL -> true;
+                    case FAVORITES -> plugin.favorite(p,d.id());
+                    case MOUNTS -> d.mountable();
+                }).toList();
+        int pages = Math.max(1, (list.size() + 27) / 28);
+        int index = Math.min(page, pages - 1);
+        var menu = new Menu("§3§l" + filter.title + "  §8·  " + (index + 1) + " / " + pages);
+        var current = plugin.active(p.getUniqueId()).orElse(null);
+        for (var tab : Filter.values()) {
+            var icon = new ItemStack(tab.icon);
+            if (tab == filter) icon.editMeta(meta -> meta.setEnchantmentGlintOverride(true));
+            menu.button(tab.slot, icon, (tab == filter ? "§b◆ " : "§7") + tab.title,
+                    () -> open(p,0,tab), tab == filter ? "§f共 " + list.size() + " 只" : "§e点击切换");
+        }
+        if (list.isEmpty()) menu.button(22, new ItemStack(Material.MAP),
+                filter == Filter.FAVORITES ? "§e还没有收藏" : "§7暂无可用伙伴",
+                () -> open(p,0), filter == Filter.FAVORITES ? "§7在详情页点击星星即可收藏" : "§7点击返回全部伙伴");
+        for (int i = 0; i < 28 && i + index * 28 < list.size(); i++) {
+            var d = list.get(i + index * 28);
+            boolean here = current != null && current.pet().id().equals(d.id());
+            int slot = 10 + (i / 7) * 9 + i % 7;
+            var progress = d.growth().read(p);
+            var icon = items.icon(d);
+            if (here) icon.editMeta(m -> m.setEnchantmentGlintOverride(true));
+            menu.button(slot, icon, (plugin.favorite(p,d.id()) ? "§e★ " : "") + (here ? "§a◆ " : "§f") + plugin.displayName(p,d.id()), () -> details(p, d, index, 0, filter),
+                    here ? (current.riding() ? "§b骑乘中" : current.following() ? "§a正在跟随" : "§e原地待命") : plugin.requirement(p,d), "§c♥ §f" + (int)progress.maxHealth() + "   §eLv." + progress.level() + "   §d亲密度 §f" + plugin.affinity(p,d.id()),
+                    "", "§e左键 §7查看详情", "§b右键 §7" + (here ? "收回" : "召唤"));
+            menu.actions.put(slot + 54, () -> {
+                p.closeInventory();
+                if (stillActive(p,current) && here) plugin.revoke(p);
+                else if (!here) plugin.spawn(p,d.id());
+            });
+        }
+        if (index > 0) menu.button(46, new ItemStack(Material.ARROW), "§b上一页", () -> open(p,index-1,filter));
+        if (index+1 < pages) menu.button(52, new ItemStack(Material.ARROW), "§b下一页", () -> open(p,index+1,filter));
+        menu.button(49, new ItemStack(Material.BARRIER), "§c关闭", p::closeInventory);
+        if (current != null) menu.button(48, new ItemStack(Material.COMPASS), "§a" + current.displayName(),
+                () -> details(p,pets.get(current.pet().id()),index,0,filter), "§7管理当前伙伴");
+        p.openInventory(menu.inv);
+    }
+
+    private void details(Player p, Definition d, int page, int skillsPage, Filter filter) {
+        if (!plugin.owned(p,d.id())) { open(p,page); return; }
+        var menu = new Menu("§3§l伙伴详情  §8·  " + plugin.displayName(p,d.id()));
+        var c = plugin.active(p.getUniqueId()).orElse(null);
+        boolean here = c != null && c.pet().id().equals(d.id());
+        var progress = d.growth().read(p);
+        long wait = Math.max(0, (plugin.respawnAt(p,d) - System.currentTimeMillis() + 999) / 1000);
+        int filled = progress.nextThreshold() < 0 ? 10 : (int) (10L * (progress.experience() - progress.threshold())
+                / (progress.nextThreshold() - progress.threshold()));
+        String meter = "§a" + "▰".repeat(filled) + "§8" + "▰".repeat(10-filled);
+        menu.button(11, new ItemStack(Material.EXPERIENCE_BOTTLE), "§eLv." + progress.level() + "  " + progress.name(), null,
+                meter, progress.nextThreshold() < 0 ? "§a已满级" : "§7经验 §f" + progress.experience() + " / " + progress.nextThreshold(),
+                "§7击败敌怪 §a+" + d.growth().killXp() + " §7经验");
+        menu.button(15, new ItemStack(Material.CLOCK), "§b伙伴状态", null,
+                wait > 0 ? "§e休息中 · " + wait + " 秒" : here ? "§a正在跟随" : "§7等待召唤",
+                plugin.requirement(p,d),
+                "§7每秒恢复 §c" + d.growth().stages().get(progress.level()-1).regeneration() + " ♥");
+        var lore = new ArrayList<>(d.description());
+        if (!lore.isEmpty()) lore.add("");
+        lore.add("§c♥ §f" + (here ? Math.ceil(c.health()) + " / " : "") + progress.maxHealth());
+        lore.add("§d亲密度 §f" + plugin.affinity(p,d.id()) + " / 100");
+        lore.add("§7跟随距离 §f" + d.distance() + " 格");
+        lore.add(d.food().isBlank() ? "§7无需喂食" : "§7手持 §e" + d.food() + " §7右键喂食");
+        menu.button(13, items.icon(d), "§b" + plugin.displayName(p,d.id()), null, lore.toArray(String[]::new));
+        boolean favorite = plugin.favorite(p,d.id());
+        menu.button(42, new ItemStack(favorite ? Material.NETHER_STAR : Material.GLOWSTONE_DUST),
+                favorite ? "§e★ 取消收藏" : "§e☆ 加入收藏", () -> {
+                    if (plugin.setFavorite(p,d.id(),!favorite))
+                        p.playSound(p.getLocation(), "ui.button.click", 0.5f, favorite ? 0.8f : 1.3f);
+                    details(p,d,page,skillsPage,filter);
+                }, "§7收藏的伙伴可在图鉴星标页找到");
+        menu.button(22, new ItemStack(here ? Material.LEAD : Material.ENDER_PEARL),
+                here ? "§6收回伙伴" : "§a召唤伙伴", () -> {
+                    p.closeInventory();
+                    if (!here) plugin.spawn(p,d.id());
+                    else if (stillActive(p,c)) plugin.revoke(p);
+                });
+        if (here) {
+            menu.button(20, new ItemStack(c.following() ? Material.OAK_FENCE : Material.FEATHER),
+                    c.following() ? "§e原地待命" : "§a恢复跟随", () -> {
+                        if (stillActive(p,c)) plugin.follow(p,!c.following());
+                        details(p,d,page,skillsPage,filter);
+                    }, "§7当前状态  " + (c.following() ? "§a跟随" : "§e待命"));
+            menu.button(24, new ItemStack(Material.ENDER_PEARL), "§b回到身边", () -> {
+                if (stillActive(p,c) && plugin.recall(p)) p.closeInventory();
+                else p.sendMessage("§e暂时无法召回，请稍后再试");
+            }, "§7传送到你身边并恢复跟随");
+            if (d.mountable()) menu.button(38, new ItemStack(Material.SADDLE),
+                    c.riding() ? "§e离开坐骑" : "§a骑乘伙伴", () -> {
+                        p.closeInventory();
+                        if (!stillActive(p,c)) return;
+                        if (c.riding()) plugin.dismount(p);
+                        else if (!plugin.mount(p)) p.sendMessage("§e请靠近伙伴，并检查驾驶座和骑乘权限");
+                    }, "§7请在伙伴 5 格内操作");
+            menu.button(40, new ItemStack(Material.NAME_TAG), "§e给伙伴起名", () -> {
+                p.closeInventory();
+                p.sendMessage(net.kyori.adventure.text.Component.text("点击这里输入新的伙伴名，输入 - 可恢复默认名字")
+                        .clickEvent(net.kyori.adventure.text.event.ClickEvent.suggestCommand("/pets name ")));
+            }, "§7点击后在聊天栏输入，最多 16 个字符");
+        }
+        var signals = d.skills().keySet().stream().filter(k -> k.startsWith("Signals.")).toList();
+        for (int i = 0; i < 7 && i + skillsPage * 7 < signals.size(); i++) {
+            String key = signals.get(i + skillsPage * 7);
+            menu.button(28+i, new ItemStack(Material.AMETHYST_SHARD), "§d✦ " + key.substring(8), () -> {
+                if (here && stillActive(p,c)) {
+                    p.closeInventory();
+                    if (!plugin.cast(p,key.substring(8))) p.sendMessage("§e技能冷却中或暂不可用");
+                } else p.sendMessage("§e请先召唤该伙伴并等待技能冷却");
+            }, here ? "§e点击施放 §8· §71 秒冷却" : "§7召唤后可用");
+        }
+        if (skillsPage > 0) menu.button(46,new ItemStack(Material.ARROW),"§b上一组技能",()->details(p,d,page,skillsPage-1,filter));
+        if (signals.size() > (skillsPage+1)*7) menu.button(52,new ItemStack(Material.ARROW),"§b下一组技能",()->details(p,d,page,skillsPage+1,filter));
+        menu.button(49,new ItemStack(Material.BOOK),"§b返回图鉴",()->open(p,page,filter));
+        p.openInventory(menu.inv);
+    }
+
+    @EventHandler public void click(InventoryClickEvent e) {
+        if (!(e.getInventory().getHolder() instanceof Menu menu)) return;
+        e.setCancelled(true);
+        int slot = e.getRawSlot();
+        if (slot < 0 || slot >= 54 || !(e.isLeftClick() || e.isRightClick())) return;
+        var action = menu.actions.getOrDefault(e.isRightClick() ? slot+54 : slot, menu.actions.get(slot));
+        if (action == null) return;
+        Player p = (Player) e.getWhoClicked();
+        var snapshot = menu.catalog;
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (!p.isOnline() || p.getOpenInventory().getTopInventory().getHolder() != menu) return;
+            if (!p.hasPermission("liupets.use")) { p.closeInventory(); return; }
+            if (snapshot != pets) open(p,0);
+            else action.run();
+        });
+    }
+
+    @EventHandler public void drag(InventoryDragEvent e) {
+        if (e.getInventory().getHolder() instanceof Menu) e.setCancelled(true);
+    }
+
+}

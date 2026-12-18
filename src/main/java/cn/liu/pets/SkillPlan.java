@@ -1,0 +1,85 @@
+package cn.liu.pets;
+
+import org.bukkit.Particle;
+import org.bukkit.entity.Mob;
+import org.bukkit.entity.Player;
+
+import java.util.*;
+import java.util.logging.Logger;
+
+/** Compiled once per definition and shared by its active companions. */
+final class SkillPlan {
+    @FunctionalInterface
+    interface Action {
+        void execute(Mob mob, Player owner) throws ReflectiveOperationException;
+    }
+
+    private record Timer(int period, List<Action> actions) {}
+
+    private final Map<String,List<Action>> events = new HashMap<>();
+    private final List<Timer> timers = new ArrayList<>();
+    private final Set<String> failures = new HashSet<>();
+    private final Logger log;
+    private final MythicSkills mythic;
+    private final String petId;
+
+    SkillPlan(Definition pet, MythicSkills mythic, Logger log) {
+        this.log = log;
+        this.mythic = mythic;
+        petId = pet.id();
+        pet.skills().forEach((key, names) -> events.put(key, compile(names)));
+        pet.timers().forEach((period, names) -> {
+            var actions = compile(names);
+            if (!actions.isEmpty()) timers.add(new Timer(period, actions));
+        });
+    }
+
+    static void hearts(Mob mob) {
+        mob.getWorld().spawnParticle(Particle.HEART, mob.getEyeLocation(), 4, .25, .25, .25);
+    }
+
+    private List<Action> compile(List<String> names) {
+        List<Action> actions = new ArrayList<>();
+        for (String name : names) {
+            if (name.equals("hearts")) actions.add((mob, owner) -> hearts(mob));
+            else if (name.startsWith("heal:")) {
+                double amount = Double.parseDouble(name.substring(5));
+                actions.add((mob, owner) -> {
+                    if (!owner.isDead()) owner.setHealth(Math.min(owner.getMaxHealth(), owner.getHealth() + amount));
+                });
+            } else if (mythic.available()) {
+                String id = name.startsWith("mm:") ? name.substring(3) : name;
+                actions.add((mob, owner) -> {
+                    if (!mythic.invoke(mob, id) && failures.add(id))
+                        log.warning(petId + " 未施放技能 " + id);
+                });
+            }
+        }
+        return List.copyOf(actions);
+    }
+
+    boolean enabled(String key) { return !events.getOrDefault(key,List.of()).isEmpty(); }
+    boolean hasTimers() { return !timers.isEmpty(); }
+
+    void tick(long age, Mob mob, Player owner) {
+        for (int i = 0; i < timers.size(); i++) {
+            var timer = timers.get(i);
+            if (age % timer.period == 0) run(timer.actions, mob, owner);
+        }
+    }
+
+    void fire(String key, Mob mob, Player owner) {
+        run(events.getOrDefault(key, List.of()), mob, owner);
+    }
+
+    private void run(List<Action> actions, Mob mob, Player owner) {
+        for (Action action : actions) {
+            if (!mob.isValid()) break;
+            try {
+                action.execute(mob, owner);
+            } catch (RuntimeException | ReflectiveOperationException | LinkageError e) {
+                if (failures.add(e.toString())) log.warning(petId + " 技能执行失败 " + e);
+            }
+        }
+    }
+}

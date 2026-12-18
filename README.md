@@ -1,0 +1,172 @@
+# LiuPets
+
+独立的 Paper 宠物插件，使用 Java 21 和 Paper 1.21 API。运行 mvn clean package 构建。模型接口由 ModelEngine R4 提供，MythicMobs 通过可选的运行时接口调用。仅使用原版实体及内置动作时，两者均可省略。
+
+## 第一只宠物
+
+请在单独的测试服加载。新旧插件同名，不能共存，也不要让新版直接读取旧版数据目录。首次加载生成 plugins/LiuPets/Pets/fox.yml。复制该文件并改 Id 即可新增宠物，子目录也会读取。每位玩家同时召唤一只，下线或该宠物定义被修改或删除时收回。检查配置、加载失败或定义未改变时保留当前伙伴。
+
+- /pets 打开菜单。/pets spawn fox 召唤，/pets revoke 收回。
+- /pets skill 列出当前宠物技能。/pets skill 治疗 为主人恢复 4 点生命。手动技能共用 20 tick 冷却。
+- /pets validate 仅检查配置格式，/pets reload 检查通过后应用配置。两个命令都需要 liupets.admin。普通玩家默认拥有 liupets.use。Permission 留空即可公开。
+
+### 修改配置的流程
+
+编辑 Pets 下的 .yml 后运行 /pets validate。命令在后台读取配置，检查 YAML、重复 ID、实体类型、属性范围、等级门槛和触发器等。聊天区最多显示前五条错误，控制台列出全部文件及原因。格式检查无法验证外部插件里模型、物品和技能是否存在。确认配置后执行 /pets reload。启动时同步加载初始目录，运行中重载会在文件读取和解析完成后回到主线程更新目录。
+
+- 数字和布尔值不要加引号。Skills.Timer 下的周期键可使用 '40'，代表每 40 tick 触发一次。
+- 目录为空或存在错误时，不覆盖之前的目录。临时禁用一份配置时可把扩展名换成 .disabled。
+- 修改或删除宠物时，仅收回对应的活跃伙伴，原因是 CONFIG_CHANGED。新增宠物、修改注释或执行无变化的重载不会触发收回。
+
+## 伙伴管理
+
+在详情页可让伙伴待命、恢复跟随、召回或改名。使用 /pets name 小白 自定义当前伙伴名，/pets name - 恢复默认名。名称按玩家和宠物 ID 保存，最长 16 个字符。改名只改变实体名和显示名，不会更改宠物 ID。
+
+- /pets stay 停止跟随。待命不会强制加载区块，离开过远时实体可能被收回。
+- /pets follow 恢复跟随。
+- /pets recall 将伙伴传送到自己身边并恢复跟随，冷却两秒。
+
+API 的 displayName、rename、follow、recall 对应上述操作。ActivePet.displayName() 表示玩家设置后的名字，PetInfo.name() 表示配置名。%liupets_name% 使用显示名，%liupets_following% 返回 true 或 false。
+
+## 单文件示例
+
+```yaml
+Id: frost
+Name: 霜狼
+Entity: WOLF
+Model: pet_frost_wolf
+Icon:
+  Material: BRICK
+  CustomModelData: 3506
+  Description:
+    - "§b寒冰獠牙"
+    - "§7霜狼的撕咬能冻结敌人。"
+Health: 60
+Speed: 0.3
+Distance: 5
+TeleportDistance: 24
+Invulnerable: false
+Skills:
+  Spawn: hearts
+  Interact: heal:2
+  Attack: mm:Pet_Frost_Wolf_Skill
+  Damaged: hearts
+  Despawn: hearts
+  Timer:
+    '200': hearts
+  Signals:
+    寒冰: mm:Pet_Frost_Wolf_Skill
+```
+
+删除 Model 行即可使用原版外观。模型资源由 ModelEngine 加载。Entity 必须是可生成的 Mob，建议使用温和生物。插件移除默认 AI，使用 Paper 寻路跟随。Distance 和 TeleportDistance 单位为格。
+
+动作可以是单个字符串或列表。hearts 显示粒子，heal:数值 治疗主人，mm:技能名 或裸技能名调用现有 MM 技能。施法者是宠物实体。Attack 由主人直接攻击触发，Damaged 由宠物受伤触发，Interact 由主人右键触发，Despawn 仅手动收回时触发。Timer 使用 tick 周期。依赖 MM 生物专属变量、仇恨、主人或目标的技能需要调整。技能调用失败会在日志中提示一次。
+
+## ModelEngine 坐骑
+
+把以下字段写入宠物文件，模型需要有驾驶座骨骼。MountType 是 ModelEngine 的控制器名，默认 walking。飞行坐骑使用 flying。仅在需要额外骑乘权限时设置 MountPermission。
+
+```yaml
+Model: pet_frost_wolf
+Mountable: true
+MountType: flying
+MountPermission: liupets.ride.frost
+```
+
+召唤后在 5 格内点击详情页的鞍，或使用 /pets mount。/pets dismount 下坐骑。骑乘时暂停跟随和召回。API 提供 mount、dismount、ActivePet.riding() 和 PetInfo.mountable()。%liupets_riding% 表示当前是否骑乘自己的伙伴。
+
+## 迁移
+
+在装有 Python 3 和 PyYAML 的环境运行 `python3 tools/migrate_pets.py /mc/fb/plugins > pets.zip`（Linux）。脚本只读取配置。压缩包内 Pets 为转换副本，review.txt 列出未转换条目。先检查技能、实体与模型，再复制到独立测试服。模型附加参数、复杂条件、原 AI 和技能目标不会自动还原。保留的旧字段中，伤害与抗性系数、背包、皮肤和自定义图标模型数据尚未接入，玩家数据未迁移。
+
+## 图鉴与喂养
+
+顶部的书、星星和马鞍分别切换全部伙伴、收藏和坐骑。点击详情页的星星添加或取消收藏。/pets favorites 直达收藏页，/pets info 查看当前伙伴，/pets info fox 查看已解锁的指定伙伴。收藏按玩家与宠物 ID 保存在 PDC 中。
+
+左键查看详情，右键快速召唤或收回。下方指南针打开当前伙伴，紫水晶施放手动技能。图鉴每页 28 只。喂食时手持指定物品，右键自己的宠物，每次恢复 4 点宠物生命并增加 5 点亲密度。满血且亲密度达 100 后不消耗。亲密度按宠物 ID 存在玩家 PDC 中，改 ID 即视为另一只宠物。
+
+下列键直接放入对应宠物文件。Icon.Material 和可选的 Icon.CustomModelData 是 CraftEngine 图标不可用时的备用配置，需要客户端资源包提供对应贴图。Icon.Description 的文本列表显示在详情页。Food 可以填原版材质名或 CraftEngine 完整 ID。只使用原版物品时删除 CraftEngine 行。
+
+```yaml
+Icon:
+  Material: BONE
+  CraftEngine: garden:fox_icon
+Food: garden:berry
+mcMMO:
+  Skill: TAMING
+  Level: 15
+```
+
+不需要等级要求时删掉整个 mcMMO 节点。未启用 mcMMO 时带等级门槛的宠物无法召唤。已召唤宠物每秒重新检查一次权限和等级。
+
+## 伙伴成长
+
+每只宠物独立累计经验，数据与亲密度一样保存在玩家 PDC。示例狐狸击败 10 只敌怪即可升级。宠物须在主人同一世界且距离不超过 32 格。成功消费食物也能获得经验。下例中的 Kill 和 Feed 是每次奖励，ExperienceThreshold 是累计门槛，首档必须为 0，各档不能重复。未配置 Levels 时不累积经验。
+
+```yaml
+Experience:
+  Kill: 10
+  Feed: 5
+Levels:
+  start:
+    Name: 初识
+    ExperienceThreshold: 0
+    MaxHealth: 24
+    Cooldowns:
+      Respawn: 15
+  friend:
+    Name: 挚友
+    ExperienceThreshold: 100
+    MaxHealth: 32
+    Regeneration: 0.5
+    Cooldowns:
+      Respawn: 10
+```
+
+升级保留血量比例，可配置 Skills.LevelUp。Regeneration 为每秒恢复生命值，Cooldowns.Respawn 是死亡后等待的秒数。外部插件可调用 progress(player, id) 读取当前等级及经验，满级 nextThreshold 为 -1。调用 grantExperience(player, id, amount) 授予正数经验，达到最高门槛后停止累加。当前生命上限取 ActivePet.progress().maxHealth()，PetInfo.maxHealth() 是基础配置值。
+
+## PlaceholderAPI
+
+%liupets_level%、%liupets_rank%、%liupets_xp% 分别表示等级序号、等级名和累计经验。%liupets_active% 返回 true 或 false。%liupets_id%、%liupets_name%、%liupets_model% 在无宠物时为空。%liupets_health%、%liupets_max_health%、%liupets_bond% 在无宠物时为 0。主线程每 10 tick 更新生命和亲密度快照，异步查询只读取快照。
+
+## 商城、战令和管理命令
+
+控制台或 liupets.admin 管理员可以使用以下命令。玩家必须在线，使用完整玩家名。永久授权保存在玩家 PDC 内，适用于本服。没有共享玩家数据的子服不会自动同步。
+
+| 命令 | 用途 |
+| --- | --- |
+| /pets unlock 玩家 ID | 发放宠物，重复发放不会重复通知 |
+| /pets lock 玩家 ID | 撤销直接授权，失去归属时自动收回 |
+| /pets check 玩家 ID | 查看直接授权、归属、可用条件、等级和经验 |
+| /pets xp 玩家 ID 数量 | 发放正整数经验，达到最高门槛后停止 |
+
+只对获得奖励的玩家开放时，请设置独立的 Permission 并确保普通玩家默认没有该权限。空 Permission 表示公开。lock 不会删除权限插件授予的权限，也不会抹去成长数据。授权不能跳过 mcMMO 门槛、使用权限或骑乘权限。
+
+## Bukkit 服务
+
+第三方插件编译时以 provided 引入本插件 jar，在 plugin.yml 声明 depend: [LiuPets]。在主线程通过 ServicesManager 获取 cn.liu.pets.LiuPetsAPI。catalog 返回宠物定义列表，active 按主人 UUID 查询，fromEntity 按宠物实体 UUID 查询。available 检查条件，spawn 和 revoke 管理召唤，cast 请求施放手动技能，affinity 和 setAffinity 读取或设置 0 到 100 的亲密度，openMenu 打开图鉴。cast 返回 true 表示已接受请求，不保证第三方技能产生效果。
+
+```java
+LiuPetsAPI api = Bukkit.getServicesManager().load(LiuPetsAPI.class);
+if (api != null && api.available(player, "fox")) {
+    api.spawn(player, "fox");
+    api.active(player.getUniqueId()).ifPresent(state -> player.sendMessage(state.pet().name()));
+}
+```
+
+granted 查询直接授权，owned 包含公开、权限和直接授权三种来源。unlock 和 lock 仅在授权记录发生改变时返回 true。重复发奖应结合 granted 判断。available 表示满足权限和等级要求，实际召唤仍需检查复活冷却和模型可用性。
+
+favorite(player, id) 查询收藏，setFavorite(player, id, enabled) 在收藏状态改变时返回 true。openDetails(player, id) 打开指定伙伴的详情。
+
+### 事件
+
+监听 cn.liu.pets.PetChangeEvent 可获取变更通知。getPlayer() 和 getPetId() 标识归属。getAction() 包括 UNLOCK、LOCK、SPAWN、REMOVE、RENAME、SKILL、FEED、LEVEL_UP、FAVORITE。收藏事件的 getDetail() 返回 true 或 false。SPAWN 和 REMOVE 可读取 getEntityId()，其他类型返回 null。getDetail() 对应改名后的名字、请求的手动技能、喂食后的亲密度、升级后的等级序号或移除原因。通知同步执行且不可取消。需要再次改变宠物状态时请排到下一 tick。
+
+```java
+@EventHandler
+public void onReward(PetChangeEvent event) {
+    if (event.getAction() == PetChangeEvent.Action.UNLOCK) {
+        getLogger().info(event.getPlayer().getUniqueId() + " 解锁 " + event.getPetId());
+    }
+}
+```
