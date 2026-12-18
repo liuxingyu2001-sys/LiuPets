@@ -248,6 +248,22 @@ public final class PetService implements LiuPetsAPI {
         return c == null ? 0 : c.plan.cooldown("Signals." + signal);
     }
 
+    /** Casts the configured Interact skill from a UI button. */
+    public boolean interact(Player player) {
+        var c = active.get(player.getUniqueId());
+        return c != null && useInteract(c);
+    }
+
+    public long interactCooldownRemaining(Player player) {
+        var c = active.get(player.getUniqueId());
+        return c == null ? 0L : c.cooldownRemaining("Interact");
+    }
+
+    public int interactCooldownTicks(Player player) {
+        var c = active.get(player.getUniqueId());
+        return c == null ? 0 : c.plan.cooldown("Interact");
+    }
+
     /** Shared path for left-click and shift-right-click interaction skills. */
     boolean useInteract(Companion c) {
         String key = "Interact";

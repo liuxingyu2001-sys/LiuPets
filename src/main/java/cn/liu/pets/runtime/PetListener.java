@@ -78,7 +78,7 @@ public final class PetListener implements Listener {
             service.useInteract(c);
             return;
         }
-        if (service.active.get(c.owner.getUniqueId()) == c) service.menus.companion(c.owner, c.pet.id(), 0);
+        if (service.active.get(c.owner.getUniqueId()) == c) service.menus.companion(c.owner, c.pet.id());
     }
 
     @EventHandler(ignoreCancelled = true)
