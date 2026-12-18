@@ -18,7 +18,7 @@ final class SkillPlan {
         void execute(Mob mob, Player owner, LivingEntity target) throws ReflectiveOperationException;
     }
 
-    private record Timer(int period, List<Action> actions, int unlockLevel) {}
+    private record Timer(int period, List<Action> actions, int cooldown, int unlockLevel) {}
 
     private final Map<String,List<Action>> events = new HashMap<>();
     private final Map<String,Integer> cooldowns = new HashMap<>();
@@ -41,7 +41,8 @@ final class SkillPlan {
         });
         pet.timers().forEach((period, skill) -> {
             var actions = compile(skill.actions());
-            if (!actions.isEmpty()) timers.add(new Timer(period, actions, skill.unlockLevel()));
+            if (!actions.isEmpty()) timers.add(new Timer(period, actions,
+                    skill.hasExplicitCooldown() ? skill.cooldown() : period, skill.unlockLevel()));
         });
     }
 
@@ -87,11 +88,19 @@ final class SkillPlan {
     boolean unlocked(String key, int level) { return level >= unlockLevel(key); }
     boolean hasTimers() { return !timers.isEmpty(); }
 
-    void tick(long age, Mob mob, Player owner, LivingEntity target, int level) {
-        for (int i = 0; i < timers.size(); i++) {
-            var timer = timers.get(i);
-            if (level >= timer.unlockLevel && age % timer.period == 0) run(timer.actions, mob, owner, target);
+    void tick(long age, Mob mob, Player owner, LivingEntity target, int level,
+              Map<String,Long> timerCooldownUntil, long now) {
+        for (var timer : timers) {
+            if (level < timer.unlockLevel || age % timer.period != 0) continue;
+            String key = timerCooldownKey(timer.period);
+            if (timerCooldownUntil.getOrDefault(key, 0L) > now) continue;
+            run(timer.actions, mob, owner, target);
+            if (timer.cooldown > 0) timerCooldownUntil.put(key, now + timer.cooldown);
         }
+    }
+
+    static String timerCooldownKey(int period) {
+        return "#timer:" + period;
     }
 
     void fire(String key, Mob mob, Player owner, LivingEntity target) {

@@ -114,7 +114,7 @@ final class Companion {
         if (plan.hasTimers() && !casting) {
             casting = true;
             try {
-                plan.tick(tick - start, mob, owner, fight.target(), progress.level());
+                plan.tick(tick - start, mob, owner, fight.target(), progress.level(), cooldownUntil, tick);
             } finally {
                 casting = false;
             }
