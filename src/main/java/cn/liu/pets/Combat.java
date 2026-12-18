@@ -13,7 +13,9 @@ record Combat(boolean enabled, boolean defend, double damage, double range, int 
     static final Combat DISABLED = new Combat(false, false, 2, 12, 30);
 
     static Combat load(ConfigurationSection y) {
-        if (!y.isConfigurationSection("Combat")) return DISABLED;
+        if (!y.contains("Combat")) return DISABLED;
+        if (!y.isConfigurationSection("Combat"))
+            throw new IllegalArgumentException("Combat 应为配置段，请检查缩进");
         var section = y.getConfigurationSection("Combat");
         Set<String> fields = Set.of("Enabled", "Defend", "Damage", "Range", "Cooldown");
         for (String field : section.getKeys(false)) {
