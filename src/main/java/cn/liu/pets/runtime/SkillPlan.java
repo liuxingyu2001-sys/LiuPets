@@ -3,6 +3,7 @@ package cn.liu.pets.runtime;
 import cn.liu.pets.config.Definition;
 import cn.liu.pets.integration.MythicSkills;
 import org.bukkit.Particle;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
 
@@ -13,7 +14,7 @@ import java.util.logging.Logger;
 final class SkillPlan {
     @FunctionalInterface
     interface Action {
-        void execute(Mob mob, Player owner) throws ReflectiveOperationException;
+        void execute(Mob mob, Player owner, LivingEntity target) throws ReflectiveOperationException;
     }
 
     private record Timer(int period, List<Action> actions) {}
@@ -47,16 +48,16 @@ final class SkillPlan {
     private List<Action> compile(List<String> names) {
         List<Action> actions = new ArrayList<>();
         for (String name : names) {
-            if (name.equals("hearts")) actions.add((mob, owner) -> hearts(mob));
+            if (name.equals("hearts")) actions.add((mob, owner, target) -> hearts(mob));
             else if (name.startsWith("heal:")) {
                 double amount = Double.parseDouble(name.substring(5));
-                actions.add((mob, owner) -> {
+                actions.add((mob, owner, target) -> {
                     if (!owner.isDead()) owner.setHealth(Math.min(owner.getMaxHealth(), owner.getHealth() + amount));
                 });
             } else if (mythic.available()) {
                 String id = name.startsWith("mm:") ? name.substring(3) : name;
-                actions.add((mob, owner) -> {
-                    if (!mythic.invoke(mob, id) && failures.add(id))
+                actions.add((mob, owner, target) -> {
+                    if (!mythic.invoke(mob, id, target) && failures.add(id))
                         log.warning(petId + " 未施放技能 " + id);
                 });
             }
@@ -68,22 +69,22 @@ final class SkillPlan {
     int cooldown(String key) { return cooldowns.getOrDefault(key, 0); }
     boolean hasTimers() { return !timers.isEmpty(); }
 
-    void tick(long age, Mob mob, Player owner) {
+    void tick(long age, Mob mob, Player owner, LivingEntity target) {
         for (int i = 0; i < timers.size(); i++) {
             var timer = timers.get(i);
-            if (age % timer.period == 0) run(timer.actions, mob, owner);
+            if (age % timer.period == 0) run(timer.actions, mob, owner, target);
         }
     }
 
-    void fire(String key, Mob mob, Player owner) {
-        run(events.getOrDefault(key, List.of()), mob, owner);
+    void fire(String key, Mob mob, Player owner, LivingEntity target) {
+        run(events.getOrDefault(key, List.of()), mob, owner, target);
     }
 
-    private void run(List<Action> actions, Mob mob, Player owner) {
+    private void run(List<Action> actions, Mob mob, Player owner, LivingEntity target) {
         for (Action action : actions) {
             if (!mob.isValid()) break;
             try {
-                action.execute(mob, owner);
+                action.execute(mob, owner, target);
             } catch (RuntimeException | ReflectiveOperationException | LinkageError e) {
                 if (failures.add(e.toString())) log.warning(petId + " 技能执行失败 " + e);
             }

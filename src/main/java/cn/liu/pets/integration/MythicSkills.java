@@ -1,10 +1,12 @@
 package cn.liu.pets.integration;
 
+import cn.liu.pets.integration.mythic.MythicPetBridge;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Entity;
 import org.bukkit.plugin.Plugin;
 
 import java.lang.reflect.Method;
+import java.util.function.Consumer;
 import java.util.logging.Logger;
 
 public final class MythicSkills {
@@ -12,6 +14,7 @@ public final class MythicSkills {
     private final Logger logger;
     private Object helper;
     private Method cast;
+    private Method castWithCallback;
     private boolean warned;
 
     public MythicSkills(Logger logger) {
@@ -21,6 +24,7 @@ public final class MythicSkills {
         try {
             helper = plugin.getClass().getMethod("getAPIHelper").invoke(plugin);
             cast = helper.getClass().getMethod("castSkill", Entity.class, String.class);
+            castWithCallback = helper.getClass().getMethod("castSkill", Entity.class, String.class, Consumer.class);
         } catch (ReflectiveOperationException | LinkageError e) {
             logger.warning("MythicMobs 技能接口不可用 " + e);
         }
@@ -35,5 +39,15 @@ public final class MythicSkills {
 
     public boolean invoke(Entity caster, String id) throws ReflectiveOperationException {
         return available() && Boolean.TRUE.equals(cast.invoke(helper, caster, id));
+    }
+
+    /** Casts with LiuPets' selected target available to @target and target conditions. */
+    @SuppressWarnings("unchecked")
+    public boolean invoke(Entity caster, String id, Entity target) throws ReflectiveOperationException {
+        if (!available()) return false;
+        if (target == null || castWithCallback == null) return invoke(caster, id);
+        Object result = castWithCallback.invoke(helper, caster, id,
+                (Consumer<Object>) metadata -> MythicPetBridge.applySkillTarget(metadata, target));
+        return Boolean.TRUE.equals(result);
     }
 }

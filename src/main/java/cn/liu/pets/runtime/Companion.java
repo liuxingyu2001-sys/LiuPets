@@ -3,6 +3,7 @@ package cn.liu.pets.runtime;
 import cn.liu.pets.api.LiuPetsAPI.Progress;
 import cn.liu.pets.config.Definition;
 import cn.liu.pets.model.PetModel;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
 
@@ -25,6 +26,8 @@ final class Companion {
     long nextInteract;
     SkillPlan plan;
     boolean casting;
+    boolean mythicAttached;
+    LivingEntity mythicTarget;
     private final Map<String,Long> cooldownUntil = new HashMap<>();
     final CompanionCombat fight = new CompanionCombat();
     final FollowKeeper follow = new FollowKeeper();
@@ -55,7 +58,7 @@ final class Companion {
         if (cooldown > 0) cooldownUntil.put(key, service.tick + cooldown);
         casting = true;
         try {
-            plan.fire(key, mob, owner);
+            plan.fire(key, mob, owner, fight.target());
         } finally {
             casting = false;
         }
@@ -86,10 +89,11 @@ final class Companion {
         else fighting = fight.advance(this, tick);
         if (following && !riding() && !fighting) follow.tick(mob, owner, pet, tick);
         else follow.suspend();
+        if (mythicAttached) service.syncMythicTarget(this);
         if (plan.hasTimers() && !casting) {
             casting = true;
             try {
-                plan.tick(tick - start, mob, owner);
+                plan.tick(tick - start, mob, owner, fight.target());
             } finally {
                 casting = false;
             }

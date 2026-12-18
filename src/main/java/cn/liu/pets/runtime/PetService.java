@@ -5,6 +5,7 @@ import cn.liu.pets.api.PetChangeEvent;
 import static cn.liu.pets.api.PetChangeEvent.Action;
 import cn.liu.pets.config.*;
 import cn.liu.pets.integration.*;
+import cn.liu.pets.integration.mythic.MythicPetBridge;
 import cn.liu.pets.model.*;
 import cn.liu.pets.storage.PetDataStore;
 import cn.liu.pets.ui.PetMenus;
@@ -85,6 +86,7 @@ public final class PetService implements LiuPetsAPI {
 
     private final Set<UUID> spawning = new HashSet<>();
     private boolean clearing;
+    private boolean mythicBridgeWarned;
 
     private void publish(Player owner, Action action, Definition pet, UUID entity, String detail) {
         Bukkit.getPluginManager().callEvent(new PetChangeEvent(owner, action, pet.id(), entity, detail));
@@ -474,6 +476,7 @@ public final class PetService implements LiuPetsAPI {
         if (placeholders != null) placeholders.forget(p.getUniqueId());
         if ("REVOKE".equals(reason)) c.fire("Despawn");
         c.fight.stop(c.mob);
+        detachMythic(c);
         captureArmor(c);
         try { c.model.close(); }
         catch (RuntimeException | LinkageError e) { log.warning(e.toString()); }
@@ -558,6 +561,7 @@ public final class PetService implements LiuPetsAPI {
             if (placeholders != null) placeholders.publish(snapshot(c));
             publish(p,Action.SPAWN,d,mob.getUniqueId(),"");
             if (active.get(p.getUniqueId()) != c) return false;
+            c.mythicAttached = attachMythic(c);
             c.fire("Spawn");
             p.playSound(p.getLocation(), "entity.experience_orb.pickup", 0.65f, 1.35f);
             p.sendMessage("§a✦ 已召唤伙伴 §f" + c.name);
@@ -794,5 +798,51 @@ public final class PetService implements LiuPetsAPI {
                 && enemy.getLocation().distanceSquared(c.owner.getLocation())
                 > CompanionCombat.GUARD_RANGE * CompanionCombat.GUARD_RANGE) return;
         c.fight.focus(enemy, tick);
+    }
+
+    private boolean attachMythic(Companion c) {
+        if (!Bukkit.getPluginManager().isPluginEnabled("MythicMobs")) return false;
+        try {
+            boolean attached = MythicPetBridge.attach(c.mob, c.owner.getUniqueId());
+            if (!attached && !mythicBridgeWarned) {
+                mythicBridgeWarned = true;
+                log.warning("MythicMobs 宠物目标上下文不可用，已继续以普通伙伴运行");
+            }
+            return attached;
+        } catch (RuntimeException | LinkageError e) {
+            if (!mythicBridgeWarned) {
+                mythicBridgeWarned = true;
+                log.warning("MythicMobs 宠物目标上下文绑定失败: " + e);
+            }
+            return false;
+        }
+    }
+
+    void syncMythicTarget(Companion c) {
+        if (!c.mythicAttached || c.mythicTarget == c.fight.target()) return;
+        try {
+            MythicPetBridge.setCombatTarget(c.mob, c.fight.target());
+            c.mythicTarget = c.fight.target();
+        } catch (RuntimeException | LinkageError e) {
+            c.mythicAttached = false;
+            if (!mythicBridgeWarned) {
+                mythicBridgeWarned = true;
+                log.warning("MythicMobs 宠物目标同步失败: " + e);
+            }
+        }
+    }
+
+    private void detachMythic(Companion c) {
+        if (!c.mythicAttached) return;
+        c.mythicAttached = false;
+        c.mythicTarget = null;
+        try {
+            MythicPetBridge.detach(c.mob);
+        } catch (RuntimeException | LinkageError e) {
+            if (!mythicBridgeWarned) {
+                mythicBridgeWarned = true;
+                log.warning("MythicMobs 宠物上下文释放失败: " + e);
+            }
+        }
     }
 }

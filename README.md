@@ -161,7 +161,9 @@ MythicMobs 5.14 可用时，LiuPets 会注册旧 MCPets/Hana 宠物技能使用�
 - `<pet.damagemodifier>`：返回该伙伴当前配置的 `Combat.Damage`，供 Hana 等技能按伙伴攻击力缩放。
 - `@PetOwner`：解析为当前宠物的在线主人，供治疗、增益或只作用于主人的技能使用。
 
-在隔离测试服中用真实的 MythicMobs 5.14 与 ModelEngine R4.1 验证过：`Model: hana` 能加载并关闭 `Hana.bbmodel`，测试技能可通过上述两个组件治疗主人。Hana 的完整技能组还需要把当前战斗目标上下文传给 MythicMobs 并逐一回归；不要直接把旧版 `rpg_pet_hana.yml` 里的 MythicMob 整个当作新版宠物实体使用，新版实体、跟随和冷却由 LiuPets 管理，MythicMobs 只负责技能表现。
+伙伴召唤时还会注册为轻量 MythicMobs ActiveMob，并把当前战斗目标同步给 MythicMobs，因此 `@target`、`incombat`、`offgcd` 等原 Hana 技能条件可以按 LiuPets 的实际目标工作；同时写入主人关系，让原技能的 `ignore=owner` 过滤生效，收回、击倒和换宠时会注销，不把伙伴永久交给 MythicMobs 的独立 AI。隔离测试服用真实 MythicMobs 5.14 与 ModelEngine R4.1 验证过：`Model: hana` 能加载并关闭 `Hana.bbmodel`；`<pet.damagemodifier>` 和 `@PetOwner` 能让测试技能治疗主人；`@target` 能把伤害打到 LiuPets 选择的目标；真实的 `Pet_Hana_Skill_Heal` 能通过原条件把主人从 10 治疗到 20；范围伤害技能不会伤到主人但仍会伤到敌人（探针 16/16）。
+
+尚未逐一完成 Sword、Magicsmash、Explode、Leap、Dodge、Interact 等完整 Hana 技能组与状态动画验收；不要直接把旧版 `rpg_pet_hana.yml` 里的 MythicMob 整个当作新版宠物实体使用，新版实体、跟随和冷却由 LiuPets 管理，MythicMobs 只负责技能表现。
 
 ## ModelEngine 坐骑
 
@@ -297,7 +299,7 @@ storage:
 
 ## Bukkit 服务
 
-第三方插件编译时以 provided 引入本插件 jar，在 plugin.yml 声明 depend: [LiuPets]。在主线程通过 ServicesManager 获取 cn.liu.pets.api.LiuPetsAPI。catalog 返回宠物定义列表，active 按主人 UUID 查询，fromEntity 按宠物实体 UUID 查询。available 检查条件，spawn 和 revoke 管理召唤，cast 请求施放手动技能，feed 从玩家背包取用匹配食物喂食当前伙伴，affinity 和 setAffinity 读取或设置 0 到 100 的亲密度，openMenu 打开图鉴。ActivePet.fighting() 表示伙伴当前是否正在协助战斗。cast 返回 true 表示已接受请求，不保证第三方技能产生效果。
+第三方插件编译时以 provided 引入本插件 jar，在 plugin.yml 声明 depend: [LiuPets]。在主线程通过 ServicesManager 获取 cn.liu.pets.api.LiuPetsAPI。catalog 返回宠物定义列表，active 按主人 UUID 查询，fromEntity 按宠物实体 UUID 查询。available 检查条件，spawn 和 revoke 管理召唤，cast 请求施放手动技能，feed 从玩家背包取用匹配食物喂食当前伙伴，affinity 和 setAffinity 读取或设置 0 到 100 的亲密度，openMenu 打开图鉴。combatDamage 返回活跃伙伴当前的 Combat.Damage（0 表示不是伙伴），供联动技能读取。ActivePet.fighting() 表示伙伴当前是否正在协助战斗。cast 返回 true 表示已接受请求，不保证第三方技能产生效果。
 
 ```java
 import cn.liu.pets.api.LiuPetsAPI;

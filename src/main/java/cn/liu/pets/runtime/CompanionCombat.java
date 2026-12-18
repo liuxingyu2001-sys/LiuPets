@@ -25,6 +25,7 @@ final class CompanionCombat {
     }
 
     boolean engaged() { return target != null; }
+    LivingEntity target() { return target; }
 
     /** Hostile mobs always qualify; players only while PvP is enabled and the pet policy is not OFF. */
     static boolean eligibleTarget(LivingEntity target, Player owner, Combat settings) {
