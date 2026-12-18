@@ -6,6 +6,11 @@ import java.util.Locale;
 public enum Role {
     GUARD, HUNTER, RANGER, SUPPORT, MOUNT;
 
+    /** SUPPORT/MOUNT stay non-aggressive and never acquire a hostile target on their own. */
+    public boolean combatant() {
+        return this == GUARD || this == HUNTER || this == RANGER;
+    }
+
     public static Role parse(String value) {
         try {
             return valueOf(value.trim().toUpperCase(Locale.ROOT));

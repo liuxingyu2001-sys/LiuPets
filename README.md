@@ -134,7 +134,7 @@ Skills:
 
 动作可以是单个字符串或列表。hearts 显示粒子，heal:数值 治疗主人，mm:技能名 或裸技能名调用现有 MM 技能。`random:分支1,分支2,...` 每次触发随机选择一个分支，例如 `random:heal:2,heal:3` 或 Hana 的四个战斗技能轮换。施法者是宠物实体。Attack 由主人直接攻击触发，RangedAttack 由 RANGER 伙伴的自动射击触发，Damaged 由宠物受伤触发，若该触发中的 MythicMobs 技能执行 `CancelEvent`，则真正取消本次伤害；Interact 由主人左键或潜行右键触发（普通右键只打开面板），Despawn 仅手动收回时触发。Timer 使用 tick 周期。依赖 MM 生物专属变量、仇恨、主人或目标的技能需要调整。技能调用失败会在日志中提示一次。
 
-`Role` 可选 `GUARD`、`HUNTER`、`RANGER`、`SUPPORT`、`MOUNT`，缺省 `HUNTER`。当前已实现 `GUARD`（在主人 6 格内接敌）、`HUNTER`（在 `Range` 内近战追击）和 `RANGER`（保持 `PreferredDistance`、触发 `RangedAttack`，未配置时使用基础远程伤害，不贴脸近战）；`SUPPORT` 和 `MOUNT` 目前仍走基础近战控制器，等待后续角色实现。
+`Role` 可选 `GUARD`、`HUNTER`、`RANGER`、`SUPPORT`、`MOUNT`，缺省 `HUNTER`。`GUARD` 在主人 6 格内接敌，`HUNTER` 在 `Range` 内近战追击，`RANGER` 保持 `PreferredDistance` 并触发 `RangedAttack`（未配置时使用基础远程伤害，不贴脸近战）。`SUPPORT` 和 `MOUNT` 是非战斗定位：不自动选取攻击目标、不会自动触发 `Attack`，继续跟随并可使用 Timer、Interact、Damaged 与手动技能。
 
 每个触发或信号也可以写成配置对象，从而单独设置冷却：
 

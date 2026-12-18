@@ -17,4 +17,13 @@ class RoleTest {
     void rejectsUnknownRole() {
         assertThrows(IllegalArgumentException.class, () -> Role.parse("TANK"));
     }
+
+    @Test
+    void supportAndMountAreNonCombatRoles() {
+        org.junit.jupiter.api.Assertions.assertTrue(Role.GUARD.combatant());
+        org.junit.jupiter.api.Assertions.assertTrue(Role.HUNTER.combatant());
+        org.junit.jupiter.api.Assertions.assertTrue(Role.RANGER.combatant());
+        org.junit.jupiter.api.Assertions.assertFalse(Role.SUPPORT.combatant());
+        org.junit.jupiter.api.Assertions.assertFalse(Role.MOUNT.combatant());
+    }
 }

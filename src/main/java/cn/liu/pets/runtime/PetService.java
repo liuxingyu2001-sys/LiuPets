@@ -877,6 +877,7 @@ public final class PetService implements LiuPetsAPI {
     void engage(Companion c, Entity candidate) {
         if (c == null || !c.pet.combat().enabled() || !c.following || c.riding() || !c.mob.isValid()
                 || !validEnemy(candidate, c)) return;
+        if (!c.pet.role().combatant()) return;
         var enemy = (LivingEntity) candidate;
         double range = c.pet.combat().range();
         if (enemy.getLocation().distanceSquared(c.owner.getLocation()) > range * range) return;

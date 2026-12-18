@@ -151,7 +151,7 @@ public final class PetListener implements Listener {
                         && attacker.pet.combat().pvp() == Combat.Pvp.ASSIST);
                 if (canAssistPlayer) {
                     service.engage(attacker, event.getEntity());
-                    attacker.fire("Attack");
+                    if (attacker.pet.role().combatant()) attacker.fire("Attack");
                 }
             }
         }
