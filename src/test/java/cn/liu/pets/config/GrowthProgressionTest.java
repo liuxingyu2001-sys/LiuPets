@@ -39,6 +39,7 @@ class GrowthProgressionTest {
                     MaxHealth: 60
                     Regeneration: 0.5
                     DamageMultiplier: 2.5
+                    Model: awakened_wolf
                     Cooldowns:
                       Respawn: 10
                 """);
@@ -47,6 +48,8 @@ class GrowthProgressionTest {
         assertEquals(1.0, growth.stages().get(0).damageMultiplier());
         assertEquals(2.5, growth.stages().get(1).damageMultiplier());
         assertEquals(60, growth.stages().get(1).health());
+        assertEquals("base_wolf", growth.modelAt(1, "base_wolf"));
+        assertEquals("awakened_wolf", growth.modelAt(2, "base_wolf"));
     }
 
     @Test
@@ -59,6 +62,16 @@ class GrowthProgressionTest {
                         DamageMultiplier: %s
                     """.formatted(value)), value);
         }
+    }
+
+    @Test
+    void rejectsBlankStageModel() {
+        assertThrows(IllegalArgumentException.class, () -> load("""
+                Levels:
+                  base:
+                    ExperienceThreshold: 0
+                    Model: ''
+                """));
     }
 
     @Test

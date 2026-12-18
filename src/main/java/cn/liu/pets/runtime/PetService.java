@@ -64,6 +64,7 @@ public final class PetService implements LiuPetsAPI {
                 double ratio = c.mob.getHealth() / c.mob.getMaxHealth();
                 c.mob.setMaxHealth(after.maxHealth());
                 c.mob.setHealth(Math.min(c.mob.getMaxHealth(), ratio * c.mob.getMaxHealth()));
+                applyStageModel(c, d.growth().modelAt(after.level(), d.model()));
                 SkillPlan.hearts(c.mob);
                 c.fire("LevelUp");
             }
@@ -82,6 +83,10 @@ public final class PetService implements LiuPetsAPI {
     public double combatDamage(UUID entity) {
         var companion = entities.get(entity);
         return companion == null ? 0 : companion.effectiveDamage();
+    }
+    public String currentModel(UUID entity) {
+        var companion = entities.get(entity);
+        return companion == null ? "" : companion.modelId;
     }
 
     private final Set<UUID> spawning = new HashSet<>();
@@ -536,7 +541,8 @@ public final class PetService implements LiuPetsAPI {
             p.sendMessage("§e伙伴休息中，还需 " + ((left + 999) / 1000) + " 秒");
             return false;
         }
-        double hp = data.progress(p, d).maxHealth();
+        var initialProgress = data.progress(p, d);
+        double hp = initialProgress.maxHealth();
         Mob mob = null;
         try {
             mob = p.getWorld().spawn(p.getLocation(), d.type(), m -> {
@@ -557,11 +563,13 @@ public final class PetService implements LiuPetsAPI {
             protectFromSunlight(mob);
             restoreArmor(p, d, mob);
             var c = new Companion(this, p, d, mob);
-            if (!d.model().isBlank()) {
+            String initialModel = d.growth().modelAt(initialProgress.level(), d.model());
+            if (!initialModel.isBlank()) {
                 if (!Bukkit.getPluginManager().isPluginEnabled("ModelEngine"))
                     throw new IllegalStateException("模型需要 ModelEngine");
-                c.model = ModelEngineModel.attach(mob, d.model(), d.mountType(), d.mountable());
+                c.model = ModelEngineModel.attach(mob, initialModel, d.mountType(), d.mountable());
             }
+            c.modelId = initialModel;
             remove(p, "REPLACED");
             if (pets.get(d.id()) != d || !available(p,d.id()) || !p.isOnline()) {
                 c.model.close();
@@ -811,6 +819,41 @@ public final class PetService implements LiuPetsAPI {
                 && enemy.getLocation().distanceSquared(c.owner.getLocation())
                 > CompanionCombat.GUARD_RANGE * CompanionCombat.GUARD_RANGE) return;
         c.fight.focus(enemy, tick);
+    }
+
+    private void applyStageModel(Companion c, String modelId) {
+        if (Objects.equals(c.modelId, modelId)) return;
+        if (c.riding()) {
+            c.model.dismount(c.owner);
+            if (c.riding()) {
+                log.warning(c.pet.id() + " 骑乘中无法切换阶段模型");
+                return;
+            }
+        }
+        if (modelId.isBlank()) {
+            c.model.close();
+            c.model = PetModel.NONE;
+            c.modelId = "";
+            return;
+        }
+        if (!Bukkit.getPluginManager().isPluginEnabled("ModelEngine")) {
+            log.warning(c.pet.id() + " 阶段模型需要 ModelEngine，已保留原外观");
+            return;
+        }
+        try {
+            if (c.model instanceof ModelEngineModel current) {
+                if (!current.switchModel(modelId, c.pet.mountType(), c.pet.mountable()))
+                    throw new IllegalArgumentException("找不到或无法加载模型 " + modelId);
+            } else {
+                var next = ModelEngineModel.attach(c.mob, modelId, c.pet.mountType(), c.pet.mountable());
+                c.model.close();
+                c.model = next;
+            }
+            c.modelId = modelId;
+            c.owner.sendMessage("§d✦ " + c.name + " 的外观进化为 §f" + modelId);
+        } catch (RuntimeException | LinkageError e) {
+            log.warning(c.pet.id() + " 阶段模型切换失败，保留原模型: " + e);
+        }
     }
 
     private boolean attachMythic(Companion c) {

@@ -10,18 +10,20 @@ import org.bukkit.entity.Player;
 public final class ModelEngineModel implements PetModel {
     private final Mob mob;
     private final ModeledEntity entity;
-    private final String controller;
+    private String controller;
+    private String modelId;
 
-    private ModelEngineModel(Mob mob, ModeledEntity entity, String controller) {
+    private ModelEngineModel(Mob mob, ModeledEntity entity, String modelId, String controller) {
         this.mob = mob;
         this.entity = entity;
+        this.modelId = modelId;
         this.controller = controller;
     }
 
     public static PetModel attach(Mob mob, String modelId, String mountType, boolean mountable) {
         var model = ModelEngineAPI.createActiveModel(modelId);
         if (model == null) throw new IllegalArgumentException("找不到模型 " + modelId);
-        var handle = new ModelEngineModel(mob, ModelEngineAPI.getOrCreateModeledEntity(mob), mountType);
+        var handle = new ModelEngineModel(mob, ModelEngineAPI.getOrCreateModeledEntity(mob), modelId, mountType);
         try {
             handle.entity.addModel(model, true);
             handle.entity.setBaseEntityVisible(false);
@@ -61,6 +63,31 @@ public final class ModelEngineModel implements PetModel {
         if (!riding(player)) return false;
         manager().dismountDriver();
         return !riding(player);
+    }
+
+    /** Adds the next stage model first, then removes the old one so a failed load cannot leave a ghost. */
+    public boolean switchModel(String newModelId, String newController, boolean mountable) {
+        if (newModelId.equals(modelId)) return true;
+        var next = ModelEngineAPI.createActiveModel(newModelId);
+        if (next == null) return false;
+        try {
+            // addModel returns the *previous* model with the same id, so empty is normal for a new id.
+            entity.addModel(next, true);
+        } catch (RuntimeException | LinkageError e) {
+            return false;
+        }
+        if (entity.getModel(newModelId).isEmpty()) return false;
+        String oldId = modelId;
+        entity.removeModel(oldId);
+        modelId = newModelId;
+        controller = newController;
+        var manager = manager();
+        if (manager != null) {
+            manager.setCanDrive(mountable);
+            manager.setCanRide(false);
+        }
+        entity.setBaseEntityVisible(false);
+        return true;
     }
 
     public void close() {

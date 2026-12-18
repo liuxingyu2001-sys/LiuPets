@@ -17,6 +17,8 @@ public interface LiuPetsAPI {
     Optional<ActivePet> fromEntity(UUID entity);
     /** Current Combat.Damage of the active companion entity, or 0 when it is not a companion. */
     double combatDamage(UUID entity);
+    /** Current stage model id of the active companion, or an empty string for vanilla appearance. */
+    String currentModel(UUID entity);
     /** Explicit grant stored in player data, independent of permission providers. */
     boolean granted(Player player, String id);
     /** Public access, permission or explicit grant. Does not check skill requirements. */

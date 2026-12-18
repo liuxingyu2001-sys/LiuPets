@@ -20,6 +20,7 @@ final class Companion {
     final Mob mob;
     final long start;
     PetModel model = PetModel.NONE;
+    String modelId = "";
     String name;
     boolean following = true;
     long nextRecall;

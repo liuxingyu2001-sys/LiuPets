@@ -257,6 +257,7 @@ Levels:
     MaxHealth: 32
     Regeneration: 0.5
     DamageMultiplier: 1.5
+    Model: awakened_fox
     Cooldowns:
       Respawn: 10
 ```
@@ -278,6 +279,8 @@ Skills:
 ```
 
 亲密度提供信任收益：召回冷却随亲密度 25 / 50 / 75 从 40 tick 缩短为 30 / 20 / 10 tick；成长面板会显示当前亲和对应的召回冷却。
+
+阶段也可以指定 `Model`（ModelEngine 模型 ID）实现外观进化：省略时继承上一阶段，再回退到基础 `Model`；普通原版外观不写模型。升级时会先加载新阶段模型并确认存在，再移除旧模型，某一级未写 Model 会沿用上一阶段。模型加载失败会保留当前外观并在日志给出原因，召回/击倒后的重召也使用当前阶段模型。成长页会显示当前和下一阶段外观，API `currentModel(entity)` 返回当前生效的模型 ID。
 
 ## 跨服共享存储
 
@@ -317,7 +320,7 @@ storage:
 
 ## Bukkit 服务
 
-第三方插件编译时以 provided 引入本插件 jar，在 plugin.yml 声明 depend: [LiuPets]。在主线程通过 ServicesManager 获取 cn.liu.pets.api.LiuPetsAPI。catalog 返回宠物定义列表，active 按主人 UUID 查询，fromEntity 按宠物实体 UUID 查询。available 检查条件，spawn 和 revoke 管理召唤，cast 请求施放手动技能，feed 从玩家背包取用匹配食物喂食当前伙伴，affinity 和 setAffinity 读取或设置 0 到 100 的亲密度，openMenu 打开图鉴。combatDamage 返回活跃伙伴当前的 Combat.Damage（0 表示不是伙伴），供联动技能读取。ActivePet.fighting() 表示伙伴当前是否正在协助战斗。cast 返回 true 表示已接受请求，不保证第三方技能产生效果。
+第三方插件编译时以 provided 引入本插件 jar，在 plugin.yml 声明 depend: [LiuPets]。在主线程通过 ServicesManager 获取 cn.liu.pets.api.LiuPetsAPI。catalog 返回宠物定义列表，active 按主人 UUID 查询，fromEntity 按宠物实体 UUID 查询。available 检查条件，spawn 和 revoke 管理召唤，cast 请求施放手动技能，feed 从玩家背包取用匹配食物喂食当前伙伴，affinity 和 setAffinity 读取或设置 0 到 100 的亲密度，openMenu 打开图鉴。combatDamage 返回活跃伙伴当前生效伤害（Combat.Damage × 当前阶段 DamageMultiplier，0 表示不是伙伴），currentModel 返回当前阶段模型 ID（空字符串表示原版外观），供联动技能读取。ActivePet.fighting() 表示伙伴当前是否正在协助战斗。cast 返回 true 表示已接受请求，不保证第三方技能产生效果。
 
 ```java
 import cn.liu.pets.api.LiuPetsAPI;

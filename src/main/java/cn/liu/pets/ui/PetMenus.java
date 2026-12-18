@@ -217,6 +217,7 @@ public final class PetMenus implements Listener {
         var progress = c.progress();
         var stages = d.growth().stages();
         var stage = stages.get(progress.level() - 1);
+        var stageModel = d.growth().modelAt(progress.level(), d.model());
         int filled = progress.nextThreshold() < 0 ? 10 : (int) (10L * (progress.experience() - progress.threshold())
                 / (progress.nextThreshold() - progress.threshold()));
 
@@ -234,17 +235,20 @@ public final class PetMenus implements Listener {
                 "§a✚ 每秒回复 §f" + Text.number(stage.regeneration()),
                 "§7休养时间 §f" + stage.respawnSeconds() + " 秒",
                 "§c⚔ 伤害倍率 §f" + Text.number(stage.damageMultiplier()) + "x",
+                "§d✧ 当前外观 §f" + (stageModel.isBlank() ? "原版" : stageModel),
                 "§d❤ 亲密度 §f" + c.bond() + " §7/ §f100");
 
         if (progress.nextThreshold() >= 0 && progress.level() < stages.size()) {
             var next = stages.get(progress.level());
+            var nextModel = d.growth().modelAt(progress.level() + 1, d.model());
             menu.button(15, new ItemStack(Material.NETHER_STAR), "§b下一阶段", null,
                     "§f" + next.name(),
                     "§7经验门槛 §f" + next.threshold(),
                     "§c♥ 生命上限 §f" + Text.number(next.health()),
                     "§a✚ 每秒回复 §f" + Text.number(next.regeneration()),
                     "§7休养时间 §f" + next.respawnSeconds() + " 秒",
-                    "§c⚔ 伤害倍率 §f" + Text.number(next.damageMultiplier()) + "x");
+                    "§c⚔ 伤害倍率 §f" + Text.number(next.damageMultiplier()) + "x",
+                    "§d✧ 外观进化 §f" + (nextModel.isBlank() ? "原版" : nextModel));
         } else {
             menu.button(15, new ItemStack(Material.NETHER_STAR), "§a已达最高阶段", null,
                     "§7当前已是最高等级");
