@@ -458,7 +458,9 @@ public final class PetService implements LiuPetsAPI {
             publish(p,Action.SPAWN,d,mob.getUniqueId(),"");
             if (active.get(p.getUniqueId()) != c) return false;
             c.fire("Spawn");
-            p.sendMessage("§a已召唤 " + c.name);
+            p.playSound(p.getLocation(), "entity.experience_orb.pickup", 0.65f, 1.35f);
+            p.sendMessage("§a✦ 已召唤伙伴 §f" + c.name);
+            p.sendMessage("§7它会跟随你并自动协助战斗；右键伙伴可打开专属交互面板。");
             return true;
         } catch (RuntimeException | LinkageError e) {
             if (mob != null) mob.remove();
@@ -509,6 +511,7 @@ public final class PetService implements LiuPetsAPI {
         SkillPlan.hearts(c.mob);
         publish(player, Action.FEED, c.pet, null, Integer.toString(level));
         grantExperience(player, c.pet.id(), c.pet.growth().feedXp());
+        player.playSound(player.getLocation(), "entity.generic.eat", 0.55f, 1.15f);
         player.sendMessage("§d♥ 亲密度 " + level + " / 100  §7· §a生命已恢复");
         return true;
     }
