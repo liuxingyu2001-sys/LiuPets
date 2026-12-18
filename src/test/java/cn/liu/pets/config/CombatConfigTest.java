@@ -56,6 +56,14 @@ class CombatConfigTest {
     }
 
     @Test
+    void readsRangerPreferredDistanceAndDefaults() {
+        assertEquals(6, load("Combat: {}\n").preferredDistance());
+        assertEquals(9.5, load("Combat: {PreferredDistance: 9.5}\n").preferredDistance());
+        assertEquals(2, load("Combat: {PreferredDistance: 2}\n").preferredDistance());
+        assertEquals(32, load("Combat: {PreferredDistance: 32}\n").preferredDistance());
+    }
+
+    @Test
     void acceptsBoundaryValues() {
         assertEquals(new Combat(true, true, 1024, 2, 5),
                 load("Combat: {Enabled: true, Damage: 1024, Range: 2, Cooldown: 5}\n"));
@@ -75,6 +83,9 @@ class CombatConfigTest {
                 "Combat: {Cooldown: 5.5}\n",
                 "Combat: {Pvp: 1}\n",
                 "Combat: {Pvp: always}\n",
+                "Combat: {PreferredDistance: '9'}\n",
+                "Combat: {PreferredDistance: 1.9}\n",
+                "Combat: {PreferredDistance: 32.1}\n",
                 "Combat: {Enabled: {value: true}}\n",
                 "Combat: {Damage: 4, Unknown: true}\n"
         }) {

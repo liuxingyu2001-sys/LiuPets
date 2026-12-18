@@ -96,6 +96,7 @@ API 的 displayName、rename、follow、recall 对应上述操作。ActivePet.di
 Id: frost
 Name: 霜狼
 Entity: WOLF
+Role: HUNTER
 Model: pet_frost_wolf
 Icon:
   Material: BRICK
@@ -115,6 +116,7 @@ Combat:
   Cooldown: 30
   Defend: true
   Pvp: ASSIST
+  PreferredDistance: 6
 Skills:
   Spawn: hearts
   Interact: heal:2
@@ -129,7 +131,9 @@ Skills:
 
 删除 Model 行即可使用原版外观。模型资源由 ModelEngine 加载。Entity 必须是可生成的 Mob，建议使用温和生物。插件移除默认 AI，使用 Paper 寻路跟随。Distance 和 TeleportDistance 单位为格。被地形挡住且约 3 秒没有进展时，伙伴会带粒子与音效传送到主人身边，避免永久走失。
 
-动作可以是单个字符串或列表。hearts 显示粒子，heal:数值 治疗主人，mm:技能名 或裸技能名调用现有 MM 技能。施法者是宠物实体。Attack 由主人直接攻击触发，Damaged 由宠物受伤触发，Interact 由主人左键或潜行右键触发（普通右键只打开面板），Despawn 仅手动收回时触发。Timer 使用 tick 周期。依赖 MM 生物专属变量、仇恨、主人或目标的技能需要调整。技能调用失败会在日志中提示一次。
+动作可以是单个字符串或列表。hearts 显示粒子，heal:数值 治疗主人，mm:技能名 或裸技能名调用现有 MM 技能。施法者是宠物实体。Attack 由主人直接攻击触发，RangedAttack 由 RANGER 伙伴的自动射击触发，Damaged 由宠物受伤触发，Interact 由主人左键或潜行右键触发（普通右键只打开面板），Despawn 仅手动收回时触发。Timer 使用 tick 周期。依赖 MM 生物专属变量、仇恨、主人或目标的技能需要调整。技能调用失败会在日志中提示一次。
+
+`Role` 可选 `GUARD`、`HUNTER`、`RANGER`、`SUPPORT`、`MOUNT`，缺省 `HUNTER`。当前已实现 `GUARD`（在主人 6 格内接敌）、`HUNTER`（在 `Range` 内近战追击）和 `RANGER`（保持 `PreferredDistance`、触发 `RangedAttack`，未配置时使用基础远程伤害，不贴脸近战）；`SUPPORT` 和 `MOUNT` 目前仍走基础近战控制器，等待后续角色实现。
 
 每个触发或信号也可以写成配置对象，从而单独设置冷却：
 
@@ -173,11 +177,14 @@ Combat:
   Range: 12
   Cooldown: 30
   Defend: true
+  Pvp: ASSIST
+  PreferredDistance: 6
 ```
 
 - Enabled 默认 true。关闭后伙伴不会自动选择战斗目标，原有的 Attack、Damaged 等技能触发仍可使用。
 - Damage 是每次命中的基础伤害，默认 2，须大于 0 且不超过 1024。
 - Range 是目标与主人的最大距离（格），默认 12，范围 2 至 48。Cooldown 是两次命中的最短间隔（tick），默认 30，至少为 5。
+- PreferredDistance 是 RANGER 的期望站位距离，默认 6，范围 2 至 32 格；伙伴会接近/后撤来保持该距离。
 - Defend 默认 true。启用后，主人或伙伴被敌对生物攻击时，伙伴会反击攻击者；设为 false 后，只在主人攻击可攻击目标时协助。玩家射出的弹射物也按该玩家攻击处理。
 - Pvp 默认 ASSIST，可选 OFF、DEFEND、ASSIST，且仍受世界 PvP 开关限制。OFF：不把玩家设为战斗目标，并取消其他玩家来源的伙伴伤害；DEFEND：只有主人或伙伴被玩家攻击时才反击；ASSIST：另外会在主人主动攻击玩家时协战。YAML 会把未加引号的 `OFF` 读成布尔值 false，插件同样按 OFF 处理；`ASSIST`、`DEFEND` 建议保持大写或加引号。
 - 主人不能伤害自己的伙伴：近战、横扫和主人射出的弹射物都会被拦截，不扣生命，也不会触发 `Damaged`。在开启 PvP 的世界中，`Pvp: OFF` 会取消其他玩家对伙伴的伤害；默认 `ASSIST` 和 `DEFEND` 允许其他玩家伤害伙伴，伙伴会按策略反击。需要完全免疫常规伤害时可设置 `Invulnerable: true`。

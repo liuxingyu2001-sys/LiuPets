@@ -83,7 +83,7 @@ final class Companion {
         }
         boolean fighting = false;
         if (!following || riding() || !pet.combat().enabled()) fight.stop(mob);
-        else fighting = fight.advance(mob, owner, pet.combat(), 1.0, tick);
+        else fighting = fight.advance(this, tick);
         if (following && !riding() && !fighting) follow.tick(mob, owner, pet, tick);
         else follow.suspend();
         if (plan.hasTimers() && !casting) {

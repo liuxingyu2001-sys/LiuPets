@@ -275,4 +275,6 @@ storage:
 - 已落地（第三轮）：`Skills` 支持对象写法 `Actions/Cooldown/Animation`，逐“伙伴 + 技能”独立冷却；旧 Signals 默认 20 tick、可显式 0 取消；同一技能在左键/潜行右键/菜单/命令共享冷却；冷却中 action bar 给出剩余秒数，菜单 Lore 实时刷新；`/pets skill` 不再增加笼统失败提示。实服探针 16/16；兼容回归 73/73。Timers 内部 Cooldown 与 Animation 的模型执行仍待后续接入。
 - 实服验证：PDC 模式原回归 45/45、新功能 73/73；MySQL 模式新功能 73/73，另用一次新库首登验证 PDC→MySQL 迁移；独立 MySQL 探针模拟两次服务器进程重启读回 XP/亲密度/收藏/授权/改名/装备元数据全部通过；加入 PvP 策略后新功能回归仍 73/73；第三轮技能冷却回归 16/16。
 - 已落地（第四轮）：伙伴交互面板改为“总览 + 成长/技能/装备/详情”结构；总览只保留状态、主要操作与子页入口；手动技能移入独立技能子页，成长子页显示经验、当前/下一阶段属性、亲密度与休养时间；装备和详情沿用独立子页；所有子页统一返回路径。实服装回归 49/49、新功能 73/73、冷却/子页探针 24/24。
-- 尚未完成：Role 战斗控制器与狐狸垂直样板；Hana 的 MythicMobs 技能上下文、ModelEngine 状态动画/命中箱/清理；Timer 内部冷却；成长进化/技能解锁与亲密度收益；`/pets doctor` 与配置迁移；乐观并发冲突处理。
+- 已落地（第五轮）：`Combat.PreferredDistance` 与 `Role` 控制器开始生效。`GUARD` 限制在主人 6 格内接敌；`HUNTER` 保留 12 格（可配）近战追击；`RANGER` 接近/后撤保持 `PreferredDistance`，距离合适后触发独立 `RangedAttack` 技能或基础远程伤害，不再贴脸近战。实服角色探针 14/14，完整回归 73/73 与原交互 49/49。`SUPPORT`/`MOUNT` 尚未分化。
+- 已确认 Hana 旧技能依赖 MCPets 的自定义 MythicMobs 占位符 `<pet.damagemodifier>`、`@PetOwner` 目标器以及 ModelEngine 的 `state` 动作；这些桥接尚未实现。旧版 `LiuPets-4.2.2.jar` 使用 `CustomComponentRegistry.registerCustomComponent(PLACEHOLDER/TARGETER, package)` 注册组件，可作为下一轮适配依据。
+- 尚未完成：Role 的 SUPPORT/MOUNT、Hana 的 MythicMobs 上下文/占位符/目标器、ModelEngine 状态动画/命中箱/清理；Timer 内部冷却；成长进化/技能解锁与亲密度收益；`/pets doctor` 与配置迁移；乐观并发冲突处理。

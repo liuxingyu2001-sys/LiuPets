@@ -67,7 +67,7 @@ public record Definition(String id, String name, String permission, Class<? exte
                     if (signal.isBlank()) throw new IllegalArgumentException("Skills.Signals 不能包含空名称");
                     skills.put("Signals." + signal, readSkill(signalSection, signal, "Skills.Signals." + signal));
                 }
-            } else if (Set.of("Spawn","Interact","Attack","Damaged","Despawn","LevelUp").contains(key)) {
+            } else if (Set.of("Spawn","Interact","Attack","RangedAttack","Damaged","Despawn","LevelUp").contains(key)) {
                 skills.put(key, readSkill(section, key, "Skills." + key));
             } else throw new IllegalArgumentException("未知技能触发方式 " + key);
         }

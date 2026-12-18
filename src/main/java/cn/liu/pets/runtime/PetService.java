@@ -786,6 +786,9 @@ public final class PetService implements LiuPetsAPI {
         var enemy = (LivingEntity) candidate;
         double range = c.pet.combat().range();
         if (enemy.getLocation().distanceSquared(c.owner.getLocation()) > range * range) return;
+        if (c.pet.role() == Role.GUARD
+                && enemy.getLocation().distanceSquared(c.owner.getLocation())
+                > CompanionCombat.GUARD_RANGE * CompanionCombat.GUARD_RANGE) return;
         c.fight.focus(enemy, tick);
     }
 }
