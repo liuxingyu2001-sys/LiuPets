@@ -233,6 +233,7 @@ public final class PetMenus implements Listener {
                 "§c♥ 生命上限 §f" + Text.number(stage.health()),
                 "§a✚ 每秒回复 §f" + Text.number(stage.regeneration()),
                 "§7休养时间 §f" + stage.respawnSeconds() + " 秒",
+                "§c⚔ 伤害倍率 §f" + Text.number(stage.damageMultiplier()) + "x",
                 "§d❤ 亲密度 §f" + c.bond() + " §7/ §f100");
 
         if (progress.nextThreshold() >= 0 && progress.level() < stages.size()) {
@@ -242,14 +243,17 @@ public final class PetMenus implements Listener {
                     "§7经验门槛 §f" + next.threshold(),
                     "§c♥ 生命上限 §f" + Text.number(next.health()),
                     "§a✚ 每秒回复 §f" + Text.number(next.regeneration()),
-                    "§7休养时间 §f" + next.respawnSeconds() + " 秒");
+                    "§7休养时间 §f" + next.respawnSeconds() + " 秒",
+                    "§c⚔ 伤害倍率 §f" + Text.number(next.damageMultiplier()) + "x");
         } else {
             menu.button(15, new ItemStack(Material.NETHER_STAR), "§a已达最高阶段", null,
                     "§7当前已是最高等级");
         }
         menu.button(22, new ItemStack(Material.HEART_OF_THE_SEA), "§d亲密度", null,
                 "§7当前 §f" + c.bond() + " §7/ §f100",
-                "§7喂食可提升亲密度");
+                "§7喂食可提升亲密度",
+                "§7信任收益 · 召回冷却 §f" + Text.number(plugin.recallCooldown(c.bond()) / 20.0) + " §7秒",
+                "§8亲密度达到25/50/75时缩短召回冷却");
         menu.button(48, new ItemStack(Material.ARROW), "§b返回伙伴面板", () -> companion(p, petId),
                 "§7返回伙伴交互面板");
         menu.button(49, new ItemStack(Material.BARRIER), "§c关闭面板", p::closeInventory);
@@ -274,9 +278,11 @@ public final class PetMenus implements Listener {
         for (int i = 0; i < 7 && i + page * 7 < signals.size(); i++) {
             String key = signals.get(i + page * 7);
             String signal = key.substring(8);
+            int unlockLevel = d.skills().get(key).unlockLevel();
+            boolean locked = c.progress().level() < unlockLevel;
             long remaining = plugin.skillCooldownRemaining(p, signal);
             int totalCooldown = plugin.skillCooldownTicks(p, signal);
-            menu.button(28 + i, new ItemStack(Material.AMETHYST_SHARD), "§d✦ " + signal, () -> {
+            menu.button(28 + i, new ItemStack(Material.AMETHYST_SHARD), (locked ? "§8" : "§d") + "✦ " + signal, () -> {
                 if (!stillActive(p, c)) {
                     open(p, 0);
                     return;
@@ -287,7 +293,8 @@ public final class PetMenus implements Listener {
                 } else {
                     skills(p, petId, page);
                 }
-            }, "§e点击施放", cooldownLine(remaining, totalCooldown));
+            }, locked ? "§c需要 Lv." + unlockLevel + " 解锁" : "§e点击施放",
+                    locked ? "§8达到对应成长阶段后自动解锁" : cooldownLine(remaining, totalCooldown));
         }
         if (signals.isEmpty()) menu.button(31, new ItemStack(Material.GRAY_DYE), "§8暂无手动技能", null,
                 "§7可在伙伴配置的 Skills.Signals 中添加");

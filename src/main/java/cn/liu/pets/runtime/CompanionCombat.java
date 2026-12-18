@@ -74,7 +74,7 @@ final class CompanionCombat {
             if (tick >= nextHit && target.getNoDamageTicks() <= target.getMaximumNoDamageTicks() / 2) {
                 nextHit = tick + settings.cooldown();
                 pet.swingMainHand();
-                target.damage(settings.damage(), pet);
+                target.damage(companion.effectiveDamage(), pet);
                 expires = tick + 160;
             }
         }
@@ -116,7 +116,7 @@ final class CompanionCombat {
                 }
             } else {
                 pet.swingMainHand();
-                target.damage(settings.damage(), pet);
+                target.damage(companion.effectiveDamage(), pet);
                 nextHit = tick + settings.cooldown();
                 expires = tick + 160;
             }

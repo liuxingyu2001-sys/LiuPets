@@ -161,7 +161,7 @@ MythicMobs 5.14 可用时，LiuPets 会注册旧 MCPets/Hana 宠物技能使用�
 - `<pet.damagemodifier>`：返回该伙伴当前配置的 `Combat.Damage`，供 Hana 等技能按伙伴攻击力缩放。
 - `@PetOwner`：解析为当前宠物的在线主人，供治疗、增益或只作用于主人的技能使用。
 
-伙伴召唤时还会注册为轻量 MythicMobs ActiveMob，并把当前战斗目标与主人作为施法 trigger 同步给 MythicMobs，因此 `@target`、`incombat`、`offgcd`、`owner{}` 等原 Hana 技能条件可以按 LiuPets 的实际目标工作；同时写入主人关系，让原技能的 `ignore=owner` 过滤生效，收回、击倒和换宠时会注销，不把伙伴永久交给 MythicMobs 的独立 AI。隔离测试服用真实 MythicMobs 5.14 与 ModelEngine R4.1 验证过：`Model: hana` 能加载并关闭 `Hana.bbmodel`；`<pet.damagemodifier>` 和 `@PetOwner` 能让测试技能治疗主人；`@target` 能把伤害打到 LiuPets 选择的目标；真实的 `Pet_Hana_Skill_Heal`、`Sword`、`Magicsmash`、`Explode`、`Leap`、`Dodge` 与 `Pet_Interact_Hana` 均已通过；`Sword` 三段连击从 100 打到 78.34，`Magicsmash`、`Explode` 图腾与 `Leap` 范围伤害均生效；范围伤害不伤主人或旁观玩家但仍伤敌人；半血自动治疗包装在 100% 宠物生命时不触发、在低于 50% 时触发真实治疗；受击触发的 Dodge 通过原技能 `CancelEvent` 真正取消该次伤害并治疗主人，处于全局冷却时不会免伤（探针 43/43）。
+定义中任意动作调用 MythicMobs 技能时，伙伴召唤时还会注册为轻量 MythicMobs ActiveMob（只使用内置动作的普通伙伴不注册，避免无谓开销），并把当前战斗目标与主人作为施法 trigger 同步给 MythicMobs，因此 `@target`、`incombat`、`offgcd`、`owner{}` 等原 Hana 技能条件可以按 LiuPets 的实际目标工作；同时写入主人关系，让原技能的 `ignore=owner` 过滤生效，收回、击倒和换宠时会注销，不把伙伴永久交给 MythicMobs 的独立 AI。隔离测试服用真实 MythicMobs 5.14 与 ModelEngine R4.1 验证过：`Model: hana` 能加载并关闭 `Hana.bbmodel`；`<pet.damagemodifier>` 和 `@PetOwner` 能让测试技能治疗主人；`@target` 能把伤害打到 LiuPets 选择的目标；真实的 `Pet_Hana_Skill_Heal`、`Sword`、`Magicsmash`、`Explode`、`Leap`、`Dodge` 与 `Pet_Interact_Hana` 均已通过；`Sword` 三段连击从 100 打到 78.34，`Magicsmash`、`Explode` 图腾与 `Leap` 范围伤害均生效；范围伤害不伤主人或旁观玩家但仍伤敌人；半血自动治疗包装在 100% 宠物生命时不触发、在低于 50% 时触发真实治疗；受击触发的 Dodge 通过原技能 `CancelEvent` 真正取消该次伤害并治疗主人，处于全局冷却时不会免伤（探针 43/43）。
 
 新版 Hana 配置样例见 [examples/hana.yml](examples/hana.yml)：`random:` 定时随机施放四个战斗技能，`Damaged: random:mm:Pet_Hana_Skill_Dodge,heal:0,heal:0` 以 1/3 概率触发受击闪避，并通过 [examples/LiuPets_Hana_Support.yml](examples/LiuPets_Hana_Support.yml) 的 `LiuPets_Hana_HealCheck` 每 100 tick 检查半血自动治疗；需要将该包装文件一并放入 MythicMobs 技能目录并重载。仍需完成：生产服旧配置/权限迁移以及完整实机验收；不要直接把旧版 `rpg_pet_hana.yml` 里的 MythicMob 整个当作新版宠物实体使用，新版实体、跟随和冷却由 LiuPets 管理，MythicMobs 只负责技能表现。
 
@@ -256,11 +256,28 @@ Levels:
     ExperienceThreshold: 100
     MaxHealth: 32
     Regeneration: 0.5
+    DamageMultiplier: 1.5
     Cooldowns:
       Respawn: 10
 ```
 
-升级保留血量比例，可配置 Skills.LevelUp。Regeneration 为每秒恢复生命值，Cooldowns.Respawn 是被击倒后的休养秒数。外部插件可调用 progress(player, id) 读取当前等级及经验，满级 nextThreshold 为 -1。调用 grantExperience(player, id, amount) 授予正数经验，达到最高门槛后停止累加。当前生命上限取 ActivePet.progress().maxHealth()，PetInfo.maxHealth() 是基础配置值。
+升级保留血量比例，可配置 Skills.LevelUp。Regeneration 为每秒恢复生命值，Cooldowns.Respawn 是被击倒后的休养秒数。`DamageMultiplier`（可选，默认 1.0，范围 0.1–100）按当前阶段缩放实际伤害：普通近战/远程、MM 的 `<pet.damagemodifier>` 和 API `combatDamage` 都返回 `Combat.Damage × 当前阶段倍率`。外部插件可调用 progress(player, id) 读取当前等级及经验，满级 nextThreshold 为 -1。调用 grantExperience(player, id, amount) 授予正数经验，达到最高门槛后停止累加。当前生命上限取 ActivePet.progress().maxHealth()，PetInfo.maxHealth() 是基础配置值。
+
+技能的 `UnlockLevel`（可选，默认 1）按成长阶段解锁手动信号、触发技能和 Timer；未解锁时菜单显示“需要 Lv.N 解锁”，手动施放会在 action bar 给出提示：
+
+```yaml
+Skills:
+  Signals:
+    星击:
+      Actions: [heal:4]
+      UnlockLevel: 3
+  Timer:
+    '100':
+      Actions: [heal:1]
+      UnlockLevel: 2
+```
+
+亲密度提供信任收益：召回冷却随亲密度 25 / 50 / 75 从 40 tick 缩短为 30 / 20 / 10 tick；成长面板会显示当前亲和对应的召回冷却。
 
 ## 跨服共享存储
 

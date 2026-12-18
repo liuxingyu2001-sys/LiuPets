@@ -81,7 +81,7 @@ public final class PetService implements LiuPetsAPI {
     public Optional<ActivePet> fromEntity(UUID id) { return Optional.ofNullable(entities.get(id)).map(this::snapshot); }
     public double combatDamage(UUID entity) {
         var companion = entities.get(entity);
-        return companion == null ? 0 : companion.pet.combat().damage();
+        return companion == null ? 0 : companion.effectiveDamage();
     }
 
     private final Set<UUID> spawning = new HashSet<>();
@@ -182,8 +182,16 @@ public final class PetService implements LiuPetsAPI {
         c.fight.stop(c.mob);
         c.follow.stop(c.mob);
         if (!c.mob.teleport(player.getLocation())) return false;
-        c.nextRecall = tick + 40;
+        c.nextRecall = tick + recallCooldown(bond(player, c.pet));
         return follow(player,true);
+    }
+
+    /** Higher affinity shortens the trust recall cooldown (ticks). */
+    public int recallCooldown(int bond) {
+        if (bond >= 75) return 10;
+        if (bond >= 50) return 20;
+        if (bond >= 25) return 30;
+        return 40;
     }
 
     public boolean mount(Player player) {
@@ -217,6 +225,11 @@ public final class PetService implements LiuPetsAPI {
         if (c == null) return false;
         String key = "Signals." + signal;
         if (!c.plan.enabled(key)) return false;
+        int unlockLevel = c.plan.unlockLevel(key);
+        if (c.progress.level() < unlockLevel) {
+            player.sendActionBar(Component.text("✦ " + signal + " 需要 Lv." + unlockLevel + " 解锁", NamedTextColor.RED));
+            return false;
+        }
         long remaining = c.cooldownRemaining(key);
         if (remaining > 0) {
             player.sendActionBar(Component.text("✦ " + signal + " 冷却中 · 剩余 "
@@ -561,7 +574,7 @@ public final class PetService implements LiuPetsAPI {
             if (placeholders != null) placeholders.publish(snapshot(c));
             publish(p,Action.SPAWN,d,mob.getUniqueId(),"");
             if (active.get(p.getUniqueId()) != c) return false;
-            c.mythicAttached = attachMythic(c);
+            c.mythicAttached = d.usesMythic() && attachMythic(c);
             c.fire("Spawn");
             p.playSound(p.getLocation(), "entity.experience_orb.pickup", 0.65f, 1.35f);
             p.sendMessage("§a✦ 已召唤伙伴 §f" + c.name);

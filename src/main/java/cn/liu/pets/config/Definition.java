@@ -91,12 +91,32 @@ public record Definition(String id, String name, String permission, Class<? exte
         return permission.isBlank() || player.hasPermission(permission);
     }
 
+    /** True when any configured trigger or timer invokes a MythicMobs skill. */
+    public boolean usesMythic() {
+        for (var skill : skills.values()) {
+            for (var action : skill.actions()) if (usesMythicAction(action)) return true;
+        }
+        for (var skill : timers.values()) {
+            for (var action : skill.actions()) if (usesMythicAction(action)) return true;
+        }
+        return false;
+    }
+
+    private static boolean usesMythicAction(String action) {
+        if (action.equals("hearts") || action.startsWith("heal:")) return false;
+        if (action.startsWith("random:")) {
+            return Arrays.stream(action.substring(7).split(",")).map(String::trim)
+                    .anyMatch(Definition::usesMythicAction);
+        }
+        return true;
+    }
+
     private static SkillConfig readSkill(org.bukkit.configuration.ConfigurationSection parent, String key, String path) {
         if (!parent.isConfigurationSection(key))
-            return new SkillConfig(readActions(parent.get(key), path), -1, "");
+            return new SkillConfig(readActions(parent.get(key), path), -1, "", 1);
         var section = parent.getConfigurationSection(key);
         for (String field : section.getKeys(false)) {
-            if (!Set.of("Actions", "Cooldown", "Animation").contains(field))
+            if (!Set.of("Actions", "Cooldown", "Animation", "UnlockLevel").contains(field))
                 throw new IllegalArgumentException(path + " 包含未知字段 " + field);
         }
         if (!section.contains("Actions")) throw new IllegalArgumentException(path + " 缺少 Actions");
@@ -112,7 +132,13 @@ public record Definition(String id, String name, String permission, Class<? exte
             animation = section.getString("Animation", "").trim();
             if (animation.isEmpty()) throw new IllegalArgumentException(path + ".Animation 应为非空文本");
         }
-        return new SkillConfig(readActions(section.get("Actions"), path + ".Actions"), cooldown, animation);
+        int unlockLevel = 1;
+        if (section.contains("UnlockLevel")) {
+            if (!section.isInt("UnlockLevel") || section.getInt("UnlockLevel") < 1)
+                throw new IllegalArgumentException(path + ".UnlockLevel 应为不小于 1 的整数等级");
+            unlockLevel = section.getInt("UnlockLevel");
+        }
+        return new SkillConfig(readActions(section.get("Actions"), path + ".Actions"), cooldown, animation, unlockLevel);
     }
 
     private static List<String> readActions(Object raw, String path) {

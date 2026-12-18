@@ -52,8 +52,14 @@ final class Companion {
         return Math.max(0L, cooldownUntil.getOrDefault(key, 0L) - service.tick);
     }
 
+    double effectiveDamage() {
+        return pet.combat().damage()
+                * pet.growth().stages().get(progress.level() - 1).damageMultiplier();
+    }
+
     boolean fire(String key) {
-        if (casting || !plan.enabled(key) || cooldownRemaining(key) > 0) return false;
+        if (casting || !plan.enabled(key) || !plan.unlocked(key, progress.level()) || cooldownRemaining(key) > 0)
+            return false;
         int cooldown = plan.cooldown(key);
         if (cooldown > 0) cooldownUntil.put(key, service.tick + cooldown);
         casting = true;
@@ -68,6 +74,7 @@ final class Companion {
     /** Fires the Damaged trigger and reports whether a skill requested cancellation of that event. */
     boolean fireDamaged() {
         if (casting || !plan.enabled("Damaged") || cooldownRemaining("Damaged") > 0) return false;
+        if (!plan.unlocked("Damaged", progress.level())) return false;
         int cooldown = plan.cooldown("Damaged");
         if (cooldown > 0) cooldownUntil.put("Damaged", service.tick + cooldown);
         casting = true;
@@ -106,7 +113,7 @@ final class Companion {
         if (plan.hasTimers() && !casting) {
             casting = true;
             try {
-                plan.tick(tick - start, mob, owner, fight.target());
+                plan.tick(tick - start, mob, owner, fight.target(), progress.level());
             } finally {
                 casting = false;
             }

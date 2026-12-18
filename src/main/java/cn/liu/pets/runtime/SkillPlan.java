@@ -18,10 +18,11 @@ final class SkillPlan {
         void execute(Mob mob, Player owner, LivingEntity target) throws ReflectiveOperationException;
     }
 
-    private record Timer(int period, List<Action> actions) {}
+    private record Timer(int period, List<Action> actions, int unlockLevel) {}
 
     private final Map<String,List<Action>> events = new HashMap<>();
     private final Map<String,Integer> cooldowns = new HashMap<>();
+    private final Map<String,Integer> unlockLevels = new HashMap<>();
     private final List<Timer> timers = new ArrayList<>();
     private final Set<String> failures = new HashSet<>();
     private boolean cancelRequested;
@@ -36,10 +37,11 @@ final class SkillPlan {
         pet.skills().forEach((key, skill) -> {
             events.put(key, compile(skill.actions()));
             cooldowns.put(key, skill.hasExplicitCooldown() ? skill.cooldown() : (key.startsWith("Signals.") ? 20 : 0));
+            unlockLevels.put(key, skill.unlockLevel());
         });
         pet.timers().forEach((period, skill) -> {
             var actions = compile(skill.actions());
-            if (!actions.isEmpty()) timers.add(new Timer(period, actions));
+            if (!actions.isEmpty()) timers.add(new Timer(period, actions, skill.unlockLevel()));
         });
     }
 
@@ -81,12 +83,14 @@ final class SkillPlan {
 
     boolean enabled(String key) { return !events.getOrDefault(key,List.of()).isEmpty(); }
     int cooldown(String key) { return cooldowns.getOrDefault(key, 0); }
+    int unlockLevel(String key) { return unlockLevels.getOrDefault(key, 1); }
+    boolean unlocked(String key, int level) { return level >= unlockLevel(key); }
     boolean hasTimers() { return !timers.isEmpty(); }
 
-    void tick(long age, Mob mob, Player owner, LivingEntity target) {
+    void tick(long age, Mob mob, Player owner, LivingEntity target, int level) {
         for (int i = 0; i < timers.size(); i++) {
             var timer = timers.get(i);
-            if (age % timer.period == 0) run(timer.actions, mob, owner, target);
+            if (level >= timer.unlockLevel && age % timer.period == 0) run(timer.actions, mob, owner, target);
         }
     }
 
