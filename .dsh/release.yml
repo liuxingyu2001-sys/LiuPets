@@ -1,0 +1,26 @@
+# /mvnp 发布配置：构建 → 直发正式服 plugins → 清理旧包 → 校验。
+project: LiuPets
+
+version:
+  file: pom.xml
+
+build:
+  env:
+    JAVA_HOME: 'C:\Program Files\Java\jdk-25.0.5.1'
+  executable: 'C:\Users\17689\AppData\Local\Programs\Apache\maven\apache-maven-3.9.16\bin\mvn.cmd'
+  args: ['-o', '-B', 'clean', 'package']
+
+artifact:
+  path: 'target/LiuPets-{version}.jar'
+  exclude: ['*-api.jar', '*-sources.jar', '*-javadoc.jar', 'original-*.jar']
+
+distribute:
+  targets:
+    - {type: ssh, host: mc99, path: '/mc/99/plugins/'}
+    - {type: ssh, host: mc99, path: '/mc/zy/plugins/'}
+    - {type: ssh, host: mc99, path: '/mc/fb/plugins/'}
+  cleanup: 'LiuPets-*.jar'
+  cleanup_keep: ['LiuPets-1.0.0-SNAPSHOT.jar', '*-api.jar', '*-sources.jar', '*-javadoc.jar', 'original-*.jar']
+  restarts_required: true
+
+verify: sha256
