@@ -35,6 +35,8 @@ public interface LiuPetsAPI {
     boolean mount(Player player);
     boolean dismount(Player player);
     boolean cast(Player player, String signal);
+    /** Feeds the active companion using a matching food stack from the player's inventory. */
+    boolean feed(Player player);
     int affinity(Player player, String id);
     boolean setAffinity(Player player, String id, int value);
     boolean favorite(Player player, String id);

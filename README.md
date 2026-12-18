@@ -4,7 +4,7 @@
 
 ## 第一只宠物
 
-请在单独的测试服加载。新旧插件同名，不能共存，也不要让新版直接读取旧版数据目录。首次加载生成 plugins/LiuPets/Pets/fox.yml。复制该文件并改 Id 即可新增宠物，子目录也会读取。每位玩家同时召唤一只，下线或该宠物定义被修改或删除时收回。检查配置、加载失败或定义未改变时保留当前伙伴。
+请在单独的测试服加载。新旧插件同名，不能共存，也不要让新版直接读取旧版数据目录。首次加载生成 plugins/LiuPets/Pets/fox.yml。复制该文件并改 Id 即可新增宠物，子目录也会读取。每位玩家同时召唤一只，下线或该宠物定义被修改或删除时收回。检查配置、加载失败或定义未改变时保留当前伙伴。右键自己的伙伴会打开专属交互面板。
 
 - /pets 打开菜单，/pets help 查看游戏内指令说明。/pets spawn fox 召唤，/pets revoke 收回。
 - /pets skill 列出当前宠物技能。/pets skill 治疗 为主人恢复 4 点生命。手动技能共用 20 tick 冷却。
@@ -20,9 +20,10 @@
 
 ## 伙伴管理
 
-在详情页可让伙伴待命、恢复跟随、召回或改名。使用 /pets name 小白 自定义当前伙伴名，/pets name - 恢复默认名。名称按玩家和宠物 ID 保存，最长 16 个字符。改名只改变实体名和显示名，不会更改宠物 ID。
+右键自己的伙伴打开**伙伴交互面板**，可在一个界面中查看当前生命、亲密度、等级和战斗状态，并直接切换跟随/待命、喂食、召回、骑乘、改名、施放技能或收回伙伴。图鉴详情页也保留相同的管理入口。使用 /pets name 小白 自定义当前伙伴名，/pets name - 恢复默认名。名称按玩家和宠物 ID 保存，最长 16 个字符。改名只改变实体名和显示名，不会更改宠物 ID。
 
-- /pets stay 停止跟随。待命不会强制加载区块，离开过远时实体可能被收回。
+- 伙伴默认紧跟主人：每 5 tick 校正一次路径，奔跑时会加速追赶，距离过远时自动传送。待命不会强制加载区块，离开过远时实体可能被收回。
+- /pets stay 原地待命并停止自动协战；/pets follow 恢复跟随与协战。
 - /pets follow 恢复跟随。
 - /pets recall 将伙伴传送到自己身边并恢复跟随，冷却两秒。
 
@@ -64,7 +65,7 @@ Skills:
     寒冰: mm:Pet_Frost_Wolf_Skill
 ```
 
-删除 Model 行即可使用原版外观。模型资源由 ModelEngine 加载。Entity 必须是可生成的 Mob，建议使用温和生物。插件移除默认 AI，使用 Paper 寻路跟随。Distance 和 TeleportDistance 单位为格。
+删除 Model 行即可使用原版外观。模型资源由 ModelEngine 加载。Entity 必须是可生成的 Mob，建议使用温和生物。插件移除默认 AI，使用 Paper 寻路跟随。Distance 和 TeleportDistance 单位为格。被地形挡住且约 3 秒没有进展时，伙伴会带粒子与音效传送到主人身边，避免永久走失。
 
 动作可以是单个字符串或列表。hearts 显示粒子，heal:数值 治疗主人，mm:技能名 或裸技能名调用现有 MM 技能。施法者是宠物实体。Attack 由主人直接攻击触发，Damaged 由宠物受伤触发，Interact 由主人右键触发，Despawn 仅手动收回时触发。Timer 使用 tick 周期。依赖 MM 生物专属变量、仇恨、主人或目标的技能需要调整。技能调用失败会在日志中提示一次。
 
@@ -83,7 +84,7 @@ MountPermission: liupets.ride.frost
 
 ## 战斗协助
 
-Combat 默认关闭。加入以下配置后，伙伴会在跟随状态下协助主人近战。删除整个 Combat 节点即可关闭。
+Combat 默认启用：即使宠物文件没有写 Combat 节点，也会以默认伤害 2、范围 12、间隔 30 tick 协助主人。可用下面的配置调整，显式设置 Enabled: false 才会关闭。
 
 ```yaml
 Combat:
@@ -94,7 +95,7 @@ Combat:
   Defend: true
 ```
 
-- Enabled 默认 false。关闭后伙伴不会自动选择战斗目标，原有的 Attack、Damaged 等技能触发仍可使用。
+- Enabled 默认 true。关闭后伙伴不会自动选择战斗目标，原有的 Attack、Damaged 等技能触发仍可使用。
 - Damage 是每次命中的基础伤害，默认 2，须大于 0 且不超过 1024。
 - Range 是目标与主人的最大距离（格），默认 12，范围 2 至 48。Cooldown 是两次命中的最短间隔（tick），默认 30，至少为 5。
 - Defend 默认 true。启用后，主人或伙伴被敌对生物攻击时，伙伴会反击攻击者；设为 false 后，只在主人攻击敌人时协助。玩家射出的弹射物也按该玩家攻击处理。
@@ -111,7 +112,7 @@ Combat:
 
 顶部的书、星星和马鞍分别切换全部伙伴、我的收藏和我的坐骑。全部伙伴页会列出所有已配置的宠物，已拥有的排在前面，尚未拥有的以灰色显示。左键可打开任意宠物的图鉴详情，尚未拥有的伙伴会显示所需权限和解锁提示，但不能召唤或加入收藏；星标页和坐骑页只列出已拥有且符合条件的伙伴。点击详情页的星星添加或取消收藏。/pets favorites 直达收藏页，/pets info 查看当前伙伴，/pets info fox 查看指定宠物的图鉴详情（尚未拥有的也可以预览）。收藏按玩家与宠物 ID 保存在 PDC 中。
 
-左键查看详情；已拥有的伙伴可右键快速召唤或收回。下方指南针打开当前伙伴，紫水晶施放手动技能。图鉴每页 28 只。喂食时手持指定物品，右键自己的宠物，每次恢复 4 点宠物生命并增加 5 点亲密度。满血且亲密度达 100 后不消耗。亲密度按宠物 ID 存在玩家 PDC 中，改 ID 即视为另一只宠物。
+左键查看详情；已拥有的伙伴可右键快速召唤或收回。下方指南针打开当前伙伴，紫水晶施放手动技能。图鉴每页 28 只。右键已召唤的伙伴打开交互面板，点击“喂食伙伴”会从背包任意位置消耗一份匹配食物，每次恢复 4 点宠物生命并增加 5 点亲密度；也可以潜行并手持食物右键快速喂食。满血且亲密度达 100 后不消耗。亲密度按宠物 ID 存在玩家 PDC 中，改 ID 即视为另一只宠物。
 
 下列键直接放入对应宠物文件。Icon.Material 和可选的 Icon.CustomModelData 是 CraftEngine 图标不可用时的备用配置，需要客户端资源包提供对应贴图。Icon.Description 的文本列表显示在详情页。Food 可以填原版材质名或 CraftEngine 完整 ID。只使用原版物品时删除 CraftEngine 行。
 
@@ -172,7 +173,7 @@ Levels:
 
 ## Bukkit 服务
 
-第三方插件编译时以 provided 引入本插件 jar，在 plugin.yml 声明 depend: [LiuPets]。在主线程通过 ServicesManager 获取 cn.liu.pets.LiuPetsAPI。catalog 返回宠物定义列表，active 按主人 UUID 查询，fromEntity 按宠物实体 UUID 查询。available 检查条件，spawn 和 revoke 管理召唤，cast 请求施放手动技能，affinity 和 setAffinity 读取或设置 0 到 100 的亲密度，openMenu 打开图鉴。ActivePet.fighting() 表示伙伴当前是否正在协助战斗。cast 返回 true 表示已接受请求，不保证第三方技能产生效果。
+第三方插件编译时以 provided 引入本插件 jar，在 plugin.yml 声明 depend: [LiuPets]。在主线程通过 ServicesManager 获取 cn.liu.pets.LiuPetsAPI。catalog 返回宠物定义列表，active 按主人 UUID 查询，fromEntity 按宠物实体 UUID 查询。available 检查条件，spawn 和 revoke 管理召唤，cast 请求施放手动技能，feed 从玩家背包取用匹配食物喂食当前伙伴，affinity 和 setAffinity 读取或设置 0 到 100 的亲密度，openMenu 打开图鉴。ActivePet.fighting() 表示伙伴当前是否正在协助战斗。cast 返回 true 表示已接受请求，不保证第三方技能产生效果。
 
 ```java
 LiuPetsAPI api = Bukkit.getServicesManager().load(LiuPetsAPI.class);

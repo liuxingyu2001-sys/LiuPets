@@ -151,7 +151,7 @@ public final class LiuPets extends JavaPlugin implements Listener, LiuPetsAPI {
         if (c == null || !c.mob.isValid()) return false;
         if (!enabled) {
             c.fight.stop(c.mob);
-            c.mob.getPathfinder().stopPathfinding();
+            c.follow.stop(c.mob);
         }
         c.following = enabled;
         if (placeholders != null) placeholders.publish(snapshot(c));
@@ -162,6 +162,7 @@ public final class LiuPets extends JavaPlugin implements Listener, LiuPetsAPI {
         var c = active.get(player.getUniqueId());
         if (c == null || c.riding() || player.isDead() || !c.mob.isValid() || tick < c.nextRecall) return false;
         c.fight.stop(c.mob);
+        c.follow.stop(c.mob);
         if (!c.mob.teleport(player.getLocation())) return false;
         c.nextRecall = tick + 40;
         return follow(player,true);
@@ -178,6 +179,7 @@ public final class LiuPets extends JavaPlugin implements Listener, LiuPetsAPI {
         c.mob.getPathfinder().stopPathfinding();
         if (!c.model.mount(player)) return false;
         c.fight.stop(c.mob);
+        c.follow.stop(c.mob);
         return true;
     }
 
@@ -275,6 +277,7 @@ public final class LiuPets extends JavaPlugin implements Listener, LiuPetsAPI {
         SkillPlan plan;
         boolean casting;
         final Combat.Fight fight = new Combat.Fight();
+        final FollowKeeper follow = new FollowKeeper();
 
         Companion(Player owner, Definition pet, Mob mob) {
             this.owner = owner;
@@ -304,6 +307,7 @@ public final class LiuPets extends JavaPlugin implements Listener, LiuPetsAPI {
             if (placeholders != null && tick % 10 == 0) placeholders.publish(snapshot(this));
             if (owner.isDead()) {
                 fight.stop(mob);
+                follow.stop(mob);
                 return;
             }
             if (tick % 20 == 0 && !pet.mountPermission().isBlank()
@@ -316,14 +320,8 @@ public final class LiuPets extends JavaPlugin implements Listener, LiuPetsAPI {
             boolean fighting = false;
             if (!following || riding() || !pet.combat().enabled()) fight.stop(mob);
             else fighting = fight.advance(mob, owner, pet.combat(), 1.0, tick);
-            if (!fighting && following && (tick - start) % 10 == 0 && !riding()) {
-                var at = owner.getLocation();
-                double distance = mob.getWorld() == owner.getWorld()
-                        ? mob.getLocation().distanceSquared(at) : Double.MAX_VALUE;
-                if (distance > pet.teleport() * pet.teleport()) mob.teleport(at);
-                else if (distance > pet.distance() * pet.distance()) mob.getPathfinder().moveTo(at);
-                else if (distance < 4) mob.getPathfinder().stopPathfinding();
-            }
+            if (following && !riding() && !fighting) follow.tick(mob, owner, pet, tick);
+            else follow.suspend();
             if (plan.hasTimers() && !casting) {
                 casting = true;
                 try {
@@ -586,25 +584,62 @@ public final class LiuPets extends JavaPlugin implements Listener, LiuPetsAPI {
         var c = entities.get(e.getRightClicked().getUniqueId());
         if (c == null) return;
         e.setCancelled(true);
-        if (c.owner == e.getPlayer() && e.getHand() == EquipmentSlot.HAND && tick >= c.nextInteract) {
-            c.nextInteract = tick + 20;
-            var hand = c.owner.getInventory().getItemInMainHand();
-            if (items.matches(c.pet.food(), hand)) {
-                int level = bond(c.owner, c.pet);
-                if (level == 100 && c.mob.getHealth() >= c.mob.getMaxHealth()) {
-                    c.owner.sendMessage("§a伙伴已经吃饱了");
-                    return;
-                }
-                if (c.owner.getGameMode() != GameMode.CREATIVE) hand.subtract();
-                level = Math.min(100, level + 5);
-                setAffinity(c.owner,c.pet.id(),level);
-                c.mob.setHealth(Math.min(c.mob.getMaxHealth(), c.mob.getHealth() + 4));
-                SkillPlan.hearts(c.mob);
-                publish(c.owner,Action.FEED,c.pet,null,Integer.toString(level));
-                grantExperience(c.owner, c.pet.id(), c.pet.growth().feedXp());
-                c.owner.sendMessage("§d♥ 亲密度 " + level + " / 100");
-            } else c.fire("Interact");
+        if (e.getHand() != EquipmentSlot.HAND || c.owner != e.getPlayer() || tick < c.nextInteract) return;
+        c.nextInteract = tick + 5;
+        var hand = c.owner.getInventory().getItemInMainHand();
+        if (c.owner.isSneaking() && items.matches(c.pet.food(), hand)) {
+            feed(c.owner);
+            return;
         }
+        c.fire("Interact");
+        if (active.get(c.owner.getUniqueId()) == c) menus.companion(c.owner, c.pet.id(), 0);
+    }
+
+    /** Feeds the active companion from any matching food stack in the player's inventory. */
+    public boolean feed(Player player) {
+        var c = active.get(player.getUniqueId());
+        if (c == null || !c.mob.isValid() || !available(player, c.pet.id())) return false;
+        if (c.pet.food().isBlank()) {
+            player.sendMessage("§7这只伙伴不需要喂食");
+            return false;
+        }
+        int level = bond(player, c.pet);
+        if (level == 100 && c.mob.getHealth() >= c.mob.getMaxHealth()) {
+            player.sendMessage("§a伙伴已经吃饱了");
+            return false;
+        }
+        var inventory = player.getInventory();
+        int foodSlot = findFoodSlot(inventory, c.pet.food());
+        if (foodSlot < 0) {
+            player.sendMessage("§7背包里没有 §f" + c.pet.food() + " §7，无法喂食");
+            return false;
+        }
+        if (player.getGameMode() != GameMode.CREATIVE) {
+            var stack = inventory.getItem(foodSlot);
+            if (stack == null) return false;
+            stack.subtract(1);
+            var remainder = stack.getAmount() > 0 ? stack : null;
+            if (foodSlot == 40) inventory.setItemInOffHand(remainder);
+            else inventory.setItem(foodSlot, remainder);
+        }
+        level = Math.min(100, level + 5);
+        setAffinity(player, c.pet.id(), level);
+        c.mob.setHealth(Math.min(c.mob.getMaxHealth(), c.mob.getHealth() + 4));
+        SkillPlan.hearts(c.mob);
+        publish(player, Action.FEED, c.pet, null, Integer.toString(level));
+        grantExperience(player, c.pet.id(), c.pet.growth().feedXp());
+        player.sendMessage("§d♥ 亲密度 " + level + " / 100  §7· §a生命已恢复");
+        return true;
+    }
+
+    private int findFoodSlot(PlayerInventory inventory, String food) {
+        int held = inventory.getHeldItemSlot();
+        if (items.matches(food, inventory.getItem(held))) return held;
+        for (int slot = 0; slot < 36; slot++) {
+            if (items.matches(food, inventory.getItem(slot))) return slot;
+        }
+        if (items.matches(food, inventory.getItemInOffHand())) return 40;
+        return -1;
     }
 
     private Entity combatant(Entity damager) {

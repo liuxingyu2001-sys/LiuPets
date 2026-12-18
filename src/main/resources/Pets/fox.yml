@@ -11,12 +11,12 @@ Health: 24
 Speed: 0.30
 Distance: 5
 TeleportDistance: 24
-# Combat:
-#   Enabled: true
-#   Damage: 4
-#   Range: 12
-#   Cooldown: 30
-#   Defend: true
+Combat:
+  Enabled: true
+  Damage: 4
+  Range: 12
+  Cooldown: 30
+  Defend: true
 Skills:
   Spawn: hearts
   Interact: hearts

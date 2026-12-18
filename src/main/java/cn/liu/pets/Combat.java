@@ -10,10 +10,11 @@ import java.util.Set;
 
 /** No world scans. Only recent, successful combat events can supply a target. */
 record Combat(boolean enabled, boolean defend, double damage, double range, int cooldown) {
-    static final Combat DISABLED = new Combat(false, false, 2, 12, 30);
+    /** Combat is opt-out so a newly installed companion immediately assists its owner. */
+    static final Combat DEFAULTS = new Combat(true, true, 2, 12, 30);
 
     static Combat load(ConfigurationSection y) {
-        if (!y.contains("Combat")) return DISABLED;
+        if (!y.contains("Combat")) return DEFAULTS;
         if (!y.isConfigurationSection("Combat"))
             throw new IllegalArgumentException("Combat 应为配置段，请检查缩进");
         var section = y.getConfigurationSection("Combat");
@@ -39,7 +40,7 @@ record Combat(boolean enabled, boolean defend, double damage, double range, int 
         int cooldown = section.getInt("Cooldown", 30);
         if (!(damage > 0 && damage <= 1024 && range >= 2 && range <= 48 && cooldown >= 5))
             throw new IllegalArgumentException("Combat 伤害须在 (0,1024]，距离在 2 至 48，冷却至少 5 tick");
-        return new Combat(section.getBoolean("Enabled", false), section.getBoolean("Defend", true),
+        return new Combat(section.getBoolean("Enabled", true), section.getBoolean("Defend", true),
                 damage, range, cooldown);
     }
 

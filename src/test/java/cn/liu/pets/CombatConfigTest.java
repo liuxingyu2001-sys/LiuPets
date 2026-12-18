@@ -6,7 +6,6 @@ import org.junit.jupiter.api.Test;
 import java.io.StringReader;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -16,15 +15,18 @@ class CombatConfigTest {
     }
 
     @Test
-    void missingSectionDisablesCombat() {
-        assertEquals(Combat.DISABLED, load("Id: fox\n"));
+    void missingSectionEnablesReadyToUseDefaults() {
+        Combat combat = load("Id: fox\n");
+
+        assertTrue(combat.enabled());
+        assertEquals(Combat.DEFAULTS, combat);
     }
 
     @Test
-    void emptySectionUsesSafeDefaults() {
+    void emptySectionUsesReadyToUseDefaults() {
         Combat combat = load("Combat: {}\n");
 
-        assertFalse(combat.enabled());
+        assertTrue(combat.enabled());
         assertTrue(combat.defend());
         assertEquals(2, combat.damage());
         assertEquals(12, combat.range());
@@ -50,7 +52,7 @@ class CombatConfigTest {
         assertEquals(new Combat(true, true, 1024, 2, 5),
                 load("Combat: {Enabled: true, Damage: 1024, Range: 2, Cooldown: 5}\n"));
         assertEquals(new Combat(false, true, 0.01, 48, 72000),
-                load("Combat: {Damage: 0.01, Range: 48, Cooldown: 72000}\n"));
+                load("Combat: {Enabled: false, Damage: 0.01, Range: 48, Cooldown: 72000}\n"));
     }
 
     @Test

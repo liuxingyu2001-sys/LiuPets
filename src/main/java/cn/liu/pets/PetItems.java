@@ -48,7 +48,7 @@ final class PetItems {
     }
 
     boolean matches(String food, ItemStack item) {
-        if (food.isBlank() || item.getType().isAir()) return false;
+        if (food.isBlank() || item == null || item.getType().isAir()) return false;
         try {
             Object key = read == null ? null : read.invoke(null, item);
             if (key != null) return food.equals(key.toString());

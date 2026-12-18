@@ -77,6 +77,135 @@ final class PetMenus implements Listener {
 
     void showDetails(Player player, Definition pet) { details(player, pet, 0, 0, Filter.ALL); }
 
+    void companion(Player p, String petId, int skillsPage) {
+        var c = plugin.active(p.getUniqueId()).orElse(null);
+        var d = pets.get(petId);
+        if (c == null || d == null || !c.pet().id().equals(petId)) {
+            open(p, 0);
+            return;
+        }
+        var signals = d.skills().keySet().stream().filter(k -> k.startsWith("Signals.")).toList();
+        int pages = Math.max(1, (signals.size() + 6) / 7);
+        int skillPage = Math.min(Math.max(0, skillsPage), pages - 1);
+        var menu = new Menu("§3§l伙伴交互  §8·  §b" + c.displayName());
+        var progress = c.progress();
+        int filled = progress.nextThreshold() < 0 ? 10 : (int) (10L * (progress.experience() - progress.threshold())
+                / (progress.nextThreshold() - progress.threshold()));
+        String meter = "§a" + "▰".repeat(filled) + "§8" + "▰".repeat(10 - filled);
+        String state = c.riding() ? "§b骑乘中" : c.fighting() ? "§c战斗中" : c.following() ? "§a正在跟随" : "§e原地待命";
+
+        menu.button(11, new ItemStack(Material.EXPERIENCE_BOTTLE), "§eLv." + progress.level() + "  " + progress.name(), null,
+                meter,
+                progress.nextThreshold() < 0 ? "§a已满级" : "§7经验 §f" + progress.experience() + " / " + progress.nextThreshold(),
+                "§7击败敌怪 §a+" + d.growth().killXp() + " §7经验");
+
+        var petLore = new ArrayList<>(d.description());
+        if (!petLore.isEmpty()) petLore.add("");
+        if (!d.name().equals(c.displayName())) petLore.add("§7伙伴种类 §f" + d.name());
+        petLore.add("§c♥ 生命 §f" + (int) Math.ceil(c.health()) + " §7/ §f" + (int) progress.maxHealth());
+        petLore.add("§d❤ 亲密度 §f" + c.bond() + " §7/ §f100");
+        petLore.add("§7跟随距离 §f" + d.distance() + " 格");
+        petLore.add("§7外观 §f" + (d.model().isBlank() ? "原版外观" : d.model()));
+        petLore.add("");
+        petLore.add("§7右键伙伴可随时打开这个面板");
+        menu.button(13, items.icon(d), "§b" + c.displayName(), null, petLore.toArray(String[]::new));
+
+        menu.button(15, new ItemStack(Material.CLOCK), "§b当前状态", null,
+                state,
+                d.combat().enabled() ? "§c战斗协助 §f伤害 " + d.combat().damage() + " §7· §f范围 " + d.combat().range() + " 格"
+                        : "§7战斗协助 §8未启用",
+                "§7待在主人身边时会持续跟随");
+
+        menu.button(20, new ItemStack(c.following() ? Material.OAK_FENCE : Material.FEATHER),
+                c.following() ? "§e原地待命" : "§a恢复跟随", () -> {
+                    if (stillActive(p, c)) plugin.follow(p, !c.following());
+                    reopenCompanion(p, petId, skillPage);
+                }, c.following() ? "§7点击后伙伴留在原地等待" : "§7点击后伙伴回到主人身边跟随");
+
+        if (d.food().isBlank()) {
+            menu.button(22, new ItemStack(Material.COOKIE), "§8无需喂食", null, "§7这只伙伴不需要食物");
+        } else {
+            menu.button(22, new ItemStack(Material.COOKIE), "§d喂食伙伴", () -> {
+                    if (stillActive(p, c)) plugin.feed(p);
+                    reopenCompanion(p, petId, skillPage);
+                }, "§7消耗背包中的 §e" + d.food() + " §7×1",
+                "§7恢复 §a4 点生命 §7与 §d5 点亲密度",
+                "§8潜行并手持食物右键可快速喂食");
+        }
+
+        menu.button(24, new ItemStack(Material.ENDER_PEARL), "§b召回身边", () -> {
+                if (stillActive(p, c) && plugin.recall(p)) companion(p, petId, skillPage);
+                else {
+                    p.sendMessage("§e暂时无法召回，请稍后再试");
+                    reopenCompanion(p, petId, skillPage);
+                }
+            }, "§7将伙伴传送到你身边并恢复跟随", "§7冷却时间 §f2 秒");
+
+        if (d.mountable()) {
+            menu.button(38, new ItemStack(Material.SADDLE), c.riding() ? "§e离开坐骑" : "§a骑乘伙伴", () -> {
+                    if (!stillActive(p, c)) {
+                        open(p, 0);
+                        return;
+                    }
+                    if (c.riding()) {
+                        if (!plugin.dismount(p)) p.sendMessage("§e暂时无法离开坐骑");
+                        companion(p, petId, skillPage);
+                    } else {
+                        p.closeInventory();
+                        if (!plugin.mount(p)) {
+                            p.sendMessage("§e请靠近伙伴，并检查驾驶座和骑乘权限");
+                            companion(p, petId, skillPage);
+                        }
+                    }
+                }, c.riding() ? "§7从伙伴背上下来" : "§7请在伙伴 5 格内操作", "§7需要模型提供驾驶座");
+        }
+
+        menu.button(40, new ItemStack(Material.NAME_TAG), "§e修改伙伴名字", () -> {
+                p.closeInventory();
+                p.sendMessage(net.kyori.adventure.text.Component.text("点击这里输入新的伙伴名，输入 - 可恢复默认名字")
+                        .clickEvent(net.kyori.adventure.text.event.ClickEvent.suggestCommand("/pets name ")));
+            }, "§7当前名字 §f" + c.displayName(), "§7点击后在聊天栏输入，最多 16 个字符");
+
+        menu.button(42, new ItemStack(Material.LEAD), "§c收回伙伴", () -> {
+                p.closeInventory();
+                if (stillActive(p, c)) plugin.revoke(p);
+            }, "§7收回后伙伴将休息", "§7可在图鉴中再次召唤");
+
+        menu.button(48, new ItemStack(Material.BOOK), "§b查看完整图鉴详情",
+                () -> details(p, d, 0, 0, Filter.ALL), "§7查看介绍、成长与全部技能");
+
+        for (int i = 0; i < 7 && i + skillPage * 7 < signals.size(); i++) {
+            String key = signals.get(i + skillPage * 7);
+            String signal = key.substring(8);
+            menu.button(28 + i, new ItemStack(Material.AMETHYST_SHARD), "§d✦ " + signal, () -> {
+                    if (!stillActive(p, c)) {
+                        open(p, 0);
+                        return;
+                    }
+                    if (plugin.cast(p, signal)) {
+                        p.closeInventory();
+                        p.playSound(p.getLocation(), "entity.experience_orb.pickup", 0.7f, 1.3f);
+                    } else {
+                        p.sendMessage("§e技能冷却中或暂不可用");
+                        companion(p, petId, skillPage);
+                    }
+                }, "§e点击施放", "§7手动技能共享 §f1 秒 §7冷却");
+        }
+        if (signals.isEmpty()) menu.button(31, new ItemStack(Material.GRAY_DYE), "§8暂无手动技能", null,
+                "§7可在伙伴详情的技能页查看说明");
+        if (skillPage > 0) menu.button(46, new ItemStack(Material.ARROW), "§b上一组技能",
+                () -> companion(p, petId, skillPage - 1));
+        if (skillPage + 1 < pages) menu.button(52, new ItemStack(Material.ARROW), "§b下一组技能",
+                () -> companion(p, petId, skillPage + 1));
+        menu.button(49, new ItemStack(Material.BARRIER), "§c关闭面板", p::closeInventory);
+        p.openInventory(menu.inv);
+    }
+
+    private void reopenCompanion(Player p, String petId, int skillsPage) {
+        if (plugin.active(p.getUniqueId()).isPresent()) companion(p, petId, skillsPage);
+        else open(p, 0);
+    }
+
     private void open(Player p, int page, Filter filter) {
         var list = pets.values().stream()
                 .filter(d -> switch (filter) {
