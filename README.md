@@ -35,6 +35,7 @@ cn.liu.pets
 │  └─ ModelEngineModel.java     ModelEngine R4 实现
 ├─ integration/                 可选联动适配
 │  ├─ MythicSkills.java         MythicMobs 技能调用
+│  ├─ mythic/                   Hana 兼容占位符/目标器（MythicMobs 5.14）
 │  ├─ LevelGate.java            mcMMO 等级门槛
 │  ├─ CraftEngineItems.java     CraftEngine 物品与图标
 │  └─ PetPlaceholders.java      PlaceholderAPI 扩展
@@ -152,6 +153,15 @@ Skills:
 ```
 
 `Cooldown` 单位为 tick，0 表示无冷却；省略时手动 `Signals` 沿用 20 tick，其他触发默认 0。不同技能各自冷却、互不阻塞，同一技能的左键、潜行右键、菜单和 `/pets skill` 共用冷却。冷却或施放失败会在 action bar 提示剩余秒数/原因；技能菜单的 Lore 会显示实时剩余冷却。旧的字符串/列表写法继续有效。
+
+## MythicMobs 联动
+
+MythicMobs 5.14 可用时，LiuPets 会注册旧 MCPets/Hana 宠物技能使用的兼容组件：
+
+- `<pet.damagemodifier>`：返回该伙伴当前配置的 `Combat.Damage`，供 Hana 等技能按伙伴攻击力缩放。
+- `@PetOwner`：解析为当前宠物的在线主人，供治疗、增益或只作用于主人的技能使用。
+
+在隔离测试服中用真实的 MythicMobs 5.14 与 ModelEngine R4.1 验证过：`Model: hana` 能加载并关闭 `Hana.bbmodel`，测试技能可通过上述两个组件治疗主人。Hana 的完整技能组还需要把当前战斗目标上下文传给 MythicMobs 并逐一回归；不要直接把旧版 `rpg_pet_hana.yml` 里的 MythicMob 整个当作新版宠物实体使用，新版实体、跟随和冷却由 LiuPets 管理，MythicMobs 只负责技能表现。
 
 ## ModelEngine 坐骑
 

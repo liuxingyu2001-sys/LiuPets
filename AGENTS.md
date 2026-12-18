@@ -61,6 +61,7 @@ cn.liu.pets
 - **配置重载**：校验先异步读文件，通过后在主线程应用；目录为空或有错误时保留旧目录/旧宠物。只有对应定义实际改变或被删除时才收回该活跃伙伴。修改/新增资源默认配置不会自动覆盖正式服已有文件，交付时要写清迁移或手工调整步骤。
 - **存储**：`PetDataStore` 是唯一入口；默认 `storage.yml: pdc` 直接使用玩家 PDC，`mysql` 模式下按 UUID 缓存全部宠物记录并写穿 MySQL `liupets_` 前缀表（schema 在 `MySqlPetStore` 自动创建）。玩家加入时 `PetDataStore.load` 载入共享记录；若该玩家在共享库无任何记录，会把当前 PDC 值导入 MySQL 且不删 PDC。`.dsh/release.yml` 只部署 jar；生产启用 MySQL 需同步三台服务器的 `plugins/LiuPets/storage.yml` 并确保库存在，**不要把真实密码提交进仓库**。保留 PDC key 前缀（`name_xp_`、`xp_`、`bond_`、`favorite_xp_`、`grant_xp_`、`respawn_xp_`、`armor_<slot>_`）；MySQL 的 `pet_id` 使用 `utf8mb4_bin` 以保持 ID 大小写。连接失败要保留旧存储方式并记录警告；`/pets reload` 重连并重载在线玩家档案。
 - **可选联动**：先检查插件存在再注册/调用，失败要降级而不是抛到启动流程。ModelEngine 不可用时允许原版模型。CraftEngine 物品解析优先于原版 Material，失败回退不能导致菜单打不开。
+- **MythicMobs 桥接**：`pom.xml` 以 `provided` 引入本地缓存的 `io.lumine:Mythic-Dist:5.12.1`（本机 jar 与生产 5.14.0 相同）。`MythicPetBridge.register` 仅在 `isPluginEnabled("MythicMobs")` 时调用，经 `CustomComponentRegistry` 注册 `integration.mythic.placeholders` / `targeters` 两个包。`@MythicPlaceholder(placeholder="pet.damagemodifier")` 返回 `LiuPetsAPI.combatDamage(entity)`（当前 Combat.Damage，未找到宠物回退 1）；`@MythicTargeter(name="petOwner")` 通过 `LiuPetsAPI.fromEntity` 找 owner。无 MythicMobs 的实服模式已回归通过；不要在 `LiuPets` 静态初始化或任何必加载路径直接引用 Mythic 类型，否则缺少该插件时会 NoClassDefFound。完整 Hana 技能仍需要目标上下文，当前 `MythicSkills.invoke` 仍是无目标的 `castSkill(caster,id)`。
 - **外部 API**：`LiuPetsAPI` 与 `PetChangeEvent` 的公开包名是 `cn.liu.pets.api.*`，通过 ServicesManager 注册。新增 API 时同步更新 README 的“Bukkit 服务/事件”；不要无必要破坏已有签名。
 
 ## 界面与文案约定

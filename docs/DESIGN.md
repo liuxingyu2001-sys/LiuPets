@@ -276,5 +276,5 @@ storage:
 - 实服验证：PDC 模式原回归 45/45、新功能 73/73；MySQL 模式新功能 73/73，另用一次新库首登验证 PDC→MySQL 迁移；独立 MySQL 探针模拟两次服务器进程重启读回 XP/亲密度/收藏/授权/改名/装备元数据全部通过；加入 PvP 策略后新功能回归仍 73/73；第三轮技能冷却回归 16/16。
 - 已落地（第四轮）：伙伴交互面板改为“总览 + 成长/技能/装备/详情”结构；总览只保留状态、主要操作与子页入口；手动技能移入独立技能子页，成长子页显示经验、当前/下一阶段属性、亲密度与休养时间；装备和详情沿用独立子页；所有子页统一返回路径。实服装回归 49/49、新功能 73/73、冷却/子页探针 24/24。
 - 已落地（第五轮）：`Combat.PreferredDistance` 与 `Role` 控制器开始生效。`GUARD` 限制在主人 6 格内接敌；`HUNTER` 保留 12 格（可配）近战追击；`RANGER` 接近/后撤保持 `PreferredDistance`，距离合适后触发独立 `RangedAttack` 技能或基础远程伤害，不再贴脸近战。实服角色探针 14/14，完整回归 73/73 与原交互 49/49。`SUPPORT`/`MOUNT` 尚未分化。
-- 已确认 Hana 旧技能依赖 MCPets 的自定义 MythicMobs 占位符 `<pet.damagemodifier>`、`@PetOwner` 目标器以及 ModelEngine 的 `state` 动作；这些桥接尚未实现。旧版 `LiuPets-4.2.2.jar` 使用 `CustomComponentRegistry.registerCustomComponent(PLACEHOLDER/TARGETER, package)` 注册组件，可作为下一轮适配依据。
-- 尚未完成：Role 的 SUPPORT/MOUNT、Hana 的 MythicMobs 上下文/占位符/目标器、ModelEngine 状态动画/命中箱/清理；Timer 内部冷却；成长进化/技能解锁与亲密度收益；`/pets doctor` 与配置迁移；乐观并发冲突处理。
+- 已落地（第六轮）：通过 MythicMobs `CustomComponentRegistry` 注册旧的 Hana 兼容组件：`<pet.damagemodifier>` 返回当前伙伴 `Combat.Damage`，`@PetOwner` 返回在线主人；`LiuPetsAPI.combatDamage(UUID)` 作为只读查询。隔离服加载真实 MythicMobs 5.14 + ModelEngine R4.1 + Hana.bbmodel 后：`Model: hana` 成功绑定，测试技能通过 `<pet.damagemodifier>` 与 `@PetOwner` 将主人从 10 治疗到 17（Combat.Damage=7），Hana 探针 8/8。无 MythicMobs 时功能回归 73/73。
+- 尚未完成：Role 的 SUPPORT/MOUNT、完整 Hana 技能组的当前战斗目标上下文与真实 `Pet_Hana_Skill_*` 回归、ModelEngine 状态动画/命中箱/清理、Hana 生产配置迁移；Timer 内部冷却；成长进化/技能解锁与亲密度收益；`/pets doctor` 与配置迁移；乐观并发冲突处理。

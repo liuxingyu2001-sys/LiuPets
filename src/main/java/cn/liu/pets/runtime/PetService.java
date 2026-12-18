@@ -78,6 +78,10 @@ public final class PetService implements LiuPetsAPI {
     public List<PetInfo> catalog() { return pets.values().stream().map(PetService::info).toList(); }
     public Optional<ActivePet> active(UUID owner) { return Optional.ofNullable(active.get(owner)).map(this::snapshot); }
     public Optional<ActivePet> fromEntity(UUID id) { return Optional.ofNullable(entities.get(id)).map(this::snapshot); }
+    public double combatDamage(UUID entity) {
+        var companion = entities.get(entity);
+        return companion == null ? 0 : companion.pet.combat().damage();
+    }
 
     private final Set<UUID> spawning = new HashSet<>();
     private boolean clearing;

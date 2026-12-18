@@ -2,6 +2,7 @@ package cn.liu.pets;
 
 import cn.liu.pets.api.LiuPetsAPI;
 import cn.liu.pets.command.PetCommand;
+import cn.liu.pets.integration.mythic.MythicPetBridge;
 import cn.liu.pets.runtime.PetListener;
 import cn.liu.pets.runtime.PetService;
 import org.bukkit.Bukkit;
@@ -22,6 +23,13 @@ public final class LiuPets extends JavaPlugin {
         }
         service = new PetService(this);
         service.start();
+        if (Bukkit.getPluginManager().isPluginEnabled("MythicMobs")) {
+            try {
+                MythicPetBridge.register(this);
+            } catch (RuntimeException | LinkageError e) {
+                getLogger().warning("MythicMobs 宠物占位符/目标器注册失败: " + e);
+            }
+        }
         var executor = new PetCommand(service);
         var command = getCommand("liupets");
         if (command != null) {
