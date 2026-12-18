@@ -73,9 +73,17 @@ public final class PetListener implements Listener {
     @EventHandler(ignoreCancelled = true)
     public void damage(EntityDamageEvent event) {
         var victimPet = service.entities.get(event.getEntity().getUniqueId());
-        if (victimPet != null) victimPet.fire("Damaged");
-        if (!(event instanceof EntityDamageByEntityEvent hit)) return;
+        if (!(event instanceof EntityDamageByEntityEvent hit)) {
+            if (victimPet != null) victimPet.fire("Damaged");
+            return;
+        }
         var source = service.combatant(hit.getDamager());
+        // Pet health belongs to combat with enemies, not to the owner's own swings or projectiles.
+        if (victimPet != null && source == victimPet.owner) {
+            event.setCancelled(true);
+            return;
+        }
+        if (victimPet != null) victimPet.fire("Damaged");
         if (victimPet != null && victimPet.pet.combat().defend()) service.engage(victimPet, source);
         if (event.getEntity() instanceof Player owner) {
             var c = service.active.get(owner.getUniqueId());
