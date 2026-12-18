@@ -44,10 +44,16 @@ public final class MythicSkills {
     /** Casts with LiuPets' selected target available to @target and target conditions. */
     @SuppressWarnings("unchecked")
     public boolean invoke(Entity caster, String id, Entity target) throws ReflectiveOperationException {
+        return invoke(caster, id, target, caster);
+    }
+
+    /** Casts with an explicit trigger; the owner trigger satisfies Hana's `owner{}` interaction check. */
+    @SuppressWarnings("unchecked")
+    public boolean invoke(Entity caster, String id, Entity target, Entity trigger) throws ReflectiveOperationException {
         if (!available()) return false;
-        if (target == null || castWithCallback == null) return invoke(caster, id);
+        if (castWithCallback == null) return invoke(caster, id);
         Object result = castWithCallback.invoke(helper, caster, id,
-                (Consumer<Object>) metadata -> MythicPetBridge.applySkillTarget(metadata, target));
+                (Consumer<Object>) metadata -> MythicPetBridge.applySkillTarget(metadata, target, trigger));
         return Boolean.TRUE.equals(result);
     }
 }

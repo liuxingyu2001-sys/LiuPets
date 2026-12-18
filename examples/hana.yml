@@ -1,0 +1,75 @@
+# 鹿灵哈娜 —— 新版 LiuPets 宠物配置样例（需要 MythicMobs 5.14、ModelEngine R4.1 和 Hana.bbmodel）
+# 使用方式：部署到 plugins/LiuPets/Pets/ 后执行 /pets reload。
+# 技能仍由现有 MythicMobs 的 Pet_Hana_Skill_* 与 Pet_Interact_Hana 提供；
+# 这是新格式的宠物定义，不要再保留旧配置里会被拒绝的 MythicMob: Pet_Hana 字段。
+Id: Pet_Hana
+Name: 鹿灵哈娜
+Entity: HUSK
+Role: HUNTER
+Model: hana
+Permission: mcpet.pet_hana
+
+Icon:
+  Material: BRICK
+  CustomModelData: 3522
+  Description:
+    - "§d鹿灵哈娜"
+    - ""
+    - "§f[§d鹿灵剑舞§f]"
+    - "§f挥动长剑连击敌人，最后一击将敌人击飞。"
+
+Health: 100
+Speed: 0.30
+Distance: 6
+TeleportDistance: 24
+
+Combat:
+  Enabled: true
+  Damage: 7
+  Range: 12
+  Cooldown: 30
+  Defend: true
+  Pvp: DEFEND
+
+Skills:
+  Interact: mm:Pet_Interact_Hana
+  Signals:
+    剑舞: mm:Pet_Hana_Skill_Sword
+    魔法重击: mm:Pet_Hana_Skill_Magicsmash
+    魔法爆裂: mm:Pet_Hana_Skill_Explode
+    跃击: mm:Pet_Hana_Skill_Leap
+    治疗: mm:Pet_Hana_Skill_Heal
+  Timer:
+    # 与旧宠物形态一致，每 2 秒从四个战斗技能中随机施放一个。
+    # 原技能的 incombat/offgcd/距离条件由 LiuPets 的战斗目标与冷却上下文提供。
+    '40': random:mm:Pet_Hana_Skill_Sword,mm:Pet_Hana_Skill_Magicsmash,mm:Pet_Hana_Skill_Explode,mm:Pet_Hana_Skill_Leap
+
+Levels:
+  common:
+    Name: 普通
+    ExperienceThreshold: 0
+    MaxHealth: 100
+    Regeneration: 0.1
+    Cooldowns:
+      Respawn: 15
+  rare:
+    Name: 稀有
+    ExperienceThreshold: 500
+    MaxHealth: 150
+    Regeneration: 0.12
+    Cooldowns:
+      Respawn: 14
+  epic:
+    Name: 史诗
+    ExperienceThreshold: 2000
+    MaxHealth: 200
+    Regeneration: 0.14
+    Cooldowns:
+      Respawn: 13
+  legendary:
+    Name: 传说
+    ExperienceThreshold: 5000
+    MaxHealth: 300
+    Regeneration: 0.2
+    Cooldowns:
+      Respawn: 12

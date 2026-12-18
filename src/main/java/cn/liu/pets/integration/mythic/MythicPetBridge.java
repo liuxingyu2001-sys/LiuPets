@@ -54,8 +54,12 @@ public final class MythicPetBridge {
     public static void setCombatTarget(Entity caster, Entity target) {
         var active = MythicBukkit.inst().getMobManager().getActiveMob(caster.getUniqueId()).orElse(null);
         if (active == null) return;
-        if (target == null) active.resetTarget();
-        else active.setTarget(BukkitAdapter.adapt(target));
+        if (target == null) {
+            active.resetTarget();
+            active.voidTargetChange();
+        } else {
+            active.setTarget(BukkitAdapter.adapt(target));
+        }
     }
 
     public static void detach(Entity entity) {
@@ -64,9 +68,10 @@ public final class MythicPetBridge {
     }
 
     /** Attaches LiuPets' current combat target to a SkillMetadata callback used by MythicMobs. */
-    public static void applySkillTarget(Object metadata, Entity target) {
+    public static void applySkillTarget(Object metadata, Entity target, Entity trigger) {
         if (!(metadata instanceof SkillMetadata skill)) return;
         if (target != null) skill.setEntityTarget(BukkitAdapter.adapt(target));
+        if (trigger != null) skill.setTrigger(BukkitAdapter.adapt(trigger));
         if (skill.getCaster() == null || skill.getCaster().getEntity() == null) return;
         var caster = skill.getCaster().getEntity().getBukkitEntity();
         if (caster != null) setCombatTarget(caster, target);

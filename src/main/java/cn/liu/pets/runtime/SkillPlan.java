@@ -68,7 +68,7 @@ final class SkillPlan {
             } else if (mythic.available()) {
                 String id = name.startsWith("mm:") ? name.substring(3) : name;
                 actions.add((mob, owner, target) -> {
-                    if (!mythic.invoke(mob, id, target) && failures.add(id))
+                    if (!mythic.invoke(mob, id, target, owner) && failures.add(id))
                         log.warning(petId + " 未施放技能 " + id);
                 });
             }

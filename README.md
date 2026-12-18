@@ -161,9 +161,9 @@ MythicMobs 5.14 可用时，LiuPets 会注册旧 MCPets/Hana 宠物技能使用�
 - `<pet.damagemodifier>`：返回该伙伴当前配置的 `Combat.Damage`，供 Hana 等技能按伙伴攻击力缩放。
 - `@PetOwner`：解析为当前宠物的在线主人，供治疗、增益或只作用于主人的技能使用。
 
-伙伴召唤时还会注册为轻量 MythicMobs ActiveMob，并把当前战斗目标同步给 MythicMobs，因此 `@target`、`incombat`、`offgcd` 等原 Hana 技能条件可以按 LiuPets 的实际目标工作；同时写入主人关系，让原技能的 `ignore=owner` 过滤生效，收回、击倒和换宠时会注销，不把伙伴永久交给 MythicMobs 的独立 AI。隔离测试服用真实 MythicMobs 5.14 与 ModelEngine R4.1 验证过：`Model: hana` 能加载并关闭 `Hana.bbmodel`；`<pet.damagemodifier>` 和 `@PetOwner` 能让测试技能治疗主人；`@target` 能把伤害打到 LiuPets 选择的目标；真实的 `Pet_Hana_Skill_Heal` 能通过原条件把主人从 10 治疗到 20；真实的 `Pet_Hana_Skill_Sword` 三段连击从 100 打到 78.34 并执行 state 动画链无报错；范围伤害技能不会伤到主人或旁观玩家但仍会伤到敌人（探针 22/22）。
+伙伴召唤时还会注册为轻量 MythicMobs ActiveMob，并把当前战斗目标与主人作为施法 trigger 同步给 MythicMobs，因此 `@target`、`incombat`、`offgcd`、`owner{}` 等原 Hana 技能条件可以按 LiuPets 的实际目标工作；同时写入主人关系，让原技能的 `ignore=owner` 过滤生效，收回、击倒和换宠时会注销，不把伙伴永久交给 MythicMobs 的独立 AI。隔离测试服用真实 MythicMobs 5.14 与 ModelEngine R4.1 验证过：`Model: hana` 能加载并关闭 `Hana.bbmodel`；`<pet.damagemodifier>` 和 `@PetOwner` 能让测试技能治疗主人；`@target` 能把伤害打到 LiuPets 选择的目标；真实的 `Pet_Hana_Skill_Heal`、`Sword`、`Magicsmash`、`Explode`、`Leap`、`Dodge` 与 `Pet_Interact_Hana` 均已通过；`Sword` 三段连击从 100 打到 78.34，`Magicsmash`、`Explode` 图腾与 `Leap` 范围伤害均生效；范围伤害不伤主人或旁观玩家但仍伤敌人（探针 33/33）。
 
-尚未逐一完成 Magicsmash、Explode、Leap、Dodge、Interact 等 Hana 技能验收和完整配置迁移；不要直接把旧版 `rpg_pet_hana.yml` 里的 MythicMob 整个当作新版宠物实体使用，新版实体、跟随和冷却由 LiuPets 管理，MythicMobs 只负责技能表现。
+新版 Hana 配置样例见 [examples/hana.yml](examples/hana.yml)，其中使用 `random:` 定时随机施放四个战斗技能。仍有待完成：Dodge 的自动受击概率与真正取消伤害、低于半血自动治疗、生产服旧配置/权限迁移以及完整实机验收；不要直接把旧版 `rpg_pet_hana.yml` 里的 MythicMob 整个当作新版宠物实体使用，新版实体、跟随和冷却由 LiuPets 管理，MythicMobs 只负责技能表现。
 
 ## ModelEngine 坐骑
 
