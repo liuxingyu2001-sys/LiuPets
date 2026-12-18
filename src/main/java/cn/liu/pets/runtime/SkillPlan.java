@@ -24,6 +24,7 @@ final class SkillPlan {
     private final Map<String,Integer> cooldowns = new HashMap<>();
     private final List<Timer> timers = new ArrayList<>();
     private final Set<String> failures = new HashSet<>();
+    private boolean cancelRequested;
     private final Logger log;
     private final MythicSkills mythic;
     private final String petId;
@@ -68,7 +69,9 @@ final class SkillPlan {
             } else if (mythic.available()) {
                 String id = name.startsWith("mm:") ? name.substring(3) : name;
                 actions.add((mob, owner, target) -> {
-                    if (!mythic.invoke(mob, id, target, owner) && failures.add(id))
+                    var result = mythic.cast(mob, id, target, owner);
+                    if (result.cancelled()) cancelRequested = true;
+                    if (!result.accepted() && failures.add(id))
                         log.warning(petId + " 未施放技能 " + id);
                 });
             }
@@ -89,6 +92,17 @@ final class SkillPlan {
 
     void fire(String key, Mob mob, Player owner, LivingEntity target) {
         run(events.getOrDefault(key, List.of()), mob, owner, target);
+    }
+
+    boolean fireCancellable(String key, Mob mob, Player owner, LivingEntity target) {
+        boolean previous = cancelRequested;
+        cancelRequested = false;
+        try {
+            fire(key, mob, owner, target);
+            return cancelRequested;
+        } finally {
+            cancelRequested = previous;
+        }
     }
 
     private void run(List<Action> actions, Mob mob, Player owner, LivingEntity target) {

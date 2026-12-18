@@ -10,6 +10,8 @@ import java.util.function.Consumer;
 import java.util.logging.Logger;
 
 public final class MythicSkills {
+    public record CastResult(boolean accepted, boolean cancelled) {}
+
     private final Plugin plugin;
     private final Logger logger;
     private Object helper;
@@ -55,5 +57,19 @@ public final class MythicSkills {
         Object result = castWithCallback.invoke(helper, caster, id,
                 (Consumer<Object>) metadata -> MythicPetBridge.applySkillTarget(metadata, target, trigger));
         return Boolean.TRUE.equals(result);
+    }
+
+    /** Exposes whether the skill cancelled its current event (MythicMobs CancelEvent). */
+    @SuppressWarnings("unchecked")
+    public CastResult cast(Entity caster, String id, Entity target, Entity trigger) throws ReflectiveOperationException {
+        if (!available()) return new CastResult(false, false);
+        if (castWithCallback == null) return new CastResult(invoke(caster, id), false);
+        Object[] metadata = new Object[1];
+        Object cancelWatcher = MythicPetBridge.createCancelWatcher();
+        Object result = castWithCallback.invoke(helper, caster, id, (Consumer<Object>) value -> {
+            metadata[0] = value;
+            MythicPetBridge.applySkillTarget(value, target, trigger, cancelWatcher);
+        });
+        return new CastResult(Boolean.TRUE.equals(result), MythicPetBridge.wasCancelled(metadata[0], cancelWatcher));
     }
 }

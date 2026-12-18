@@ -34,6 +34,9 @@ Combat:
 
 Skills:
   Interact: mm:Pet_Interact_Hana
+  # 受击时三分之一概率触发原版闪避：Dodge 内的 CancelEvent 会借 LiuPets 的 Damaged 取消通道取消本次伤害。
+  # 另外两个 heal:0 分支是无副作用占位，保证概率保持 1/3；Dodge 在全局冷却中时条件失败，不会错误免伤。
+  Damaged: random:mm:Pet_Hana_Skill_Dodge,heal:0,heal:0
   Signals:
     剑舞: mm:Pet_Hana_Skill_Sword
     魔法重击: mm:Pet_Hana_Skill_Magicsmash

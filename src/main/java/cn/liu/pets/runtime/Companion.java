@@ -65,6 +65,19 @@ final class Companion {
         return true;
     }
 
+    /** Fires the Damaged trigger and reports whether a skill requested cancellation of that event. */
+    boolean fireDamaged() {
+        if (casting || !plan.enabled("Damaged") || cooldownRemaining("Damaged") > 0) return false;
+        int cooldown = plan.cooldown("Damaged");
+        if (cooldown > 0) cooldownUntil.put("Damaged", service.tick + cooldown);
+        casting = true;
+        try {
+            return plan.fireCancellable("Damaged", mob, owner, fight.target());
+        } finally {
+            casting = false;
+        }
+    }
+
     void update() {
         long tick = service.tick;
         if (!mob.isValid() || !owner.isOnline() || (tick % 20 == 0 && !service.available(owner, pet.id()))) {

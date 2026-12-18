@@ -1,6 +1,7 @@
 package cn.liu.pets.integration.mythic;
 
 import io.lumine.mythic.api.skills.SkillMetadata;
+import io.lumine.mythic.api.skills.IParentSkill;
 import io.lumine.mythic.bukkit.BukkitAdapter;
 import io.lumine.mythic.bukkit.MythicBukkit;
 import io.lumine.mythic.api.mobs.entities.MythicEntityType;
@@ -69,11 +70,39 @@ public final class MythicPetBridge {
 
     /** Attaches LiuPets' current combat target to a SkillMetadata callback used by MythicMobs. */
     public static void applySkillTarget(Object metadata, Entity target, Entity trigger) {
+        applySkillTarget(metadata, target, trigger, null);
+    }
+
+    public static void applySkillTarget(Object metadata, Entity target, Entity trigger, Object cancelWatcher) {
         if (!(metadata instanceof SkillMetadata skill)) return;
         if (target != null) skill.setEntityTarget(BukkitAdapter.adapt(target));
         if (trigger != null) skill.setTrigger(BukkitAdapter.adapt(trigger));
+        if (cancelWatcher instanceof IParentSkill parent) skill.setCallingEvent(parent);
         if (skill.getCaster() == null || skill.getCaster().getEntity() == null) return;
         var caster = skill.getCaster().getEntity().getBukkitEntity();
         if (caster != null) setCombatTarget(caster, target);
+    }
+
+    public static Object createCancelWatcher() {
+        return new CancelWatcher();
+    }
+
+    public static boolean wasCancelled(Object metadata, Object watcher) {
+        if (watcher instanceof IParentSkill parent && parent.getCancelled()) return true;
+        return metadata instanceof SkillMetadata skill && skill.isParentCancelled();
+    }
+
+    private static final class CancelWatcher implements IParentSkill {
+        private boolean cancelled;
+
+        @Override
+        public void setCancelled() {
+            cancelled = true;
+        }
+
+        @Override
+        public boolean getCancelled() {
+            return cancelled;
+        }
     }
 }

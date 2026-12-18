@@ -281,4 +281,5 @@ storage:
 - 已落地（第八轮）：`SkillPlan` 支持 `random:分支1,分支2,...` 随机动作（分支可继续编译为普通动作，已用 `random:heal:2,heal:3` 定时实服验证）；真实 Hana `Pet_Hana_Skill_Sword` 连击与 state 动画链跑通（100 → 78.34）；对伙伴造成的出站玩家伤害增加当前目标校验，Hana `@EIR{ignore=owner}` 范围技能实测不伤主人与旁观玩家、仍伤敌人，探针 22/22。
 - 已落地（第九轮）：MythicMobs 施法把主人作为 trigger 传入，`owner{}` 条件与 Interaction 的 `incombat false` 通过；清理 ActiveMob 待应用目标（`voidTargetChange`）。真实 Hana 技能全部逐一通过：Magicsmash、Explode 图腾、Leap 范围、Dodge 治疗、`Pet_Interact_Hana`（AI 暂停/恢复），Hana 探针 33/33；新增 `examples/hana.yml` 新版样例（定时随机战斗技能）。
 - 已落地（第十轮）：自动半血治疗包装 `LiuPets_Hana_HealCheck`（`healthpercent{p=<50%}` → `skill{Pet_Hana_Skill_Heal}`）已实服验证：宠物 100% 生命时不触发、降到 40% 且处于战斗目标上下文时真实治疗主人从 10 到 20；同步把 `examples/hana.yml` 接入 Timer100，并新增 `examples/LiuPets_Hana_Support.yml`，Hana 探针 38/38。
-- 尚未完成：Role 的 SUPPORT/MOUNT；Hana 的 Dodge 自动受击概率/取消事件、自动定时 40 tick 循环实机回归、命中箱/清理与生产配置迁移；Timer 内部冷却；成长进化/技能解锁与亲密度收益；`/pets doctor` 与配置迁移；乐观并发冲突处理。
+- 已落地（第十一轮）：Damaged 触发支持 MythicMobs `CancelEvent` 真正取消原始伤害（`MythicSkills.cast` 捕获施法元数据并用 `IParentSkill` 取消监器；`PetListener` 仅当 Damaged 触发要求取消时取消事件）。实服验证自动 Hana Dodge 受击时宠物 30→30 且治疗主人 10→17，随后处于 GCD 的同一受击正常受伤 30→28.08；`examples/hana.yml` 加入 1/3 受击闪避分支，Hana 探针 43/43。
+- 尚未完成：Role 的 SUPPORT/MOUNT；Hana 自动定时 40 tick 循环实机回归、命中箱/清理与生产配置迁移；Timer 内部冷却；成长进化/技能解锁与亲密度收益；`/pets doctor` 与配置迁移；乐观并发冲突处理。

@@ -132,7 +132,7 @@ Skills:
 
 删除 Model 行即可使用原版外观。模型资源由 ModelEngine 加载。Entity 必须是可生成的 Mob，建议使用温和生物。插件移除默认 AI，使用 Paper 寻路跟随。Distance 和 TeleportDistance 单位为格。被地形挡住且约 3 秒没有进展时，伙伴会带粒子与音效传送到主人身边，避免永久走失。
 
-动作可以是单个字符串或列表。hearts 显示粒子，heal:数值 治疗主人，mm:技能名 或裸技能名调用现有 MM 技能。`random:分支1,分支2,...` 每次触发随机选择一个分支，例如 `random:heal:2,heal:3` 或 Hana 的四个战斗技能轮换。施法者是宠物实体。Attack 由主人直接攻击触发，RangedAttack 由 RANGER 伙伴的自动射击触发，Damaged 由宠物受伤触发，Interact 由主人左键或潜行右键触发（普通右键只打开面板），Despawn 仅手动收回时触发。Timer 使用 tick 周期。依赖 MM 生物专属变量、仇恨、主人或目标的技能需要调整。技能调用失败会在日志中提示一次。
+动作可以是单个字符串或列表。hearts 显示粒子，heal:数值 治疗主人，mm:技能名 或裸技能名调用现有 MM 技能。`random:分支1,分支2,...` 每次触发随机选择一个分支，例如 `random:heal:2,heal:3` 或 Hana 的四个战斗技能轮换。施法者是宠物实体。Attack 由主人直接攻击触发，RangedAttack 由 RANGER 伙伴的自动射击触发，Damaged 由宠物受伤触发，若该触发中的 MythicMobs 技能执行 `CancelEvent`，则真正取消本次伤害；Interact 由主人左键或潜行右键触发（普通右键只打开面板），Despawn 仅手动收回时触发。Timer 使用 tick 周期。依赖 MM 生物专属变量、仇恨、主人或目标的技能需要调整。技能调用失败会在日志中提示一次。
 
 `Role` 可选 `GUARD`、`HUNTER`、`RANGER`、`SUPPORT`、`MOUNT`，缺省 `HUNTER`。当前已实现 `GUARD`（在主人 6 格内接敌）、`HUNTER`（在 `Range` 内近战追击）和 `RANGER`（保持 `PreferredDistance`、触发 `RangedAttack`，未配置时使用基础远程伤害，不贴脸近战）；`SUPPORT` 和 `MOUNT` 目前仍走基础近战控制器，等待后续角色实现。
 
@@ -161,9 +161,9 @@ MythicMobs 5.14 可用时，LiuPets 会注册旧 MCPets/Hana 宠物技能使用�
 - `<pet.damagemodifier>`：返回该伙伴当前配置的 `Combat.Damage`，供 Hana 等技能按伙伴攻击力缩放。
 - `@PetOwner`：解析为当前宠物的在线主人，供治疗、增益或只作用于主人的技能使用。
 
-伙伴召唤时还会注册为轻量 MythicMobs ActiveMob，并把当前战斗目标与主人作为施法 trigger 同步给 MythicMobs，因此 `@target`、`incombat`、`offgcd`、`owner{}` 等原 Hana 技能条件可以按 LiuPets 的实际目标工作；同时写入主人关系，让原技能的 `ignore=owner` 过滤生效，收回、击倒和换宠时会注销，不把伙伴永久交给 MythicMobs 的独立 AI。隔离测试服用真实 MythicMobs 5.14 与 ModelEngine R4.1 验证过：`Model: hana` 能加载并关闭 `Hana.bbmodel`；`<pet.damagemodifier>` 和 `@PetOwner` 能让测试技能治疗主人；`@target` 能把伤害打到 LiuPets 选择的目标；真实的 `Pet_Hana_Skill_Heal`、`Sword`、`Magicsmash`、`Explode`、`Leap`、`Dodge` 与 `Pet_Interact_Hana` 均已通过；`Sword` 三段连击从 100 打到 78.34，`Magicsmash`、`Explode` 图腾与 `Leap` 范围伤害均生效；范围伤害不伤主人或旁观玩家但仍伤敌人；半血自动治疗包装在 100% 宠物生命时不触发、在低于 50% 时触发真实治疗（探针 38/38）。
+伙伴召唤时还会注册为轻量 MythicMobs ActiveMob，并把当前战斗目标与主人作为施法 trigger 同步给 MythicMobs，因此 `@target`、`incombat`、`offgcd`、`owner{}` 等原 Hana 技能条件可以按 LiuPets 的实际目标工作；同时写入主人关系，让原技能的 `ignore=owner` 过滤生效，收回、击倒和换宠时会注销，不把伙伴永久交给 MythicMobs 的独立 AI。隔离测试服用真实 MythicMobs 5.14 与 ModelEngine R4.1 验证过：`Model: hana` 能加载并关闭 `Hana.bbmodel`；`<pet.damagemodifier>` 和 `@PetOwner` 能让测试技能治疗主人；`@target` 能把伤害打到 LiuPets 选择的目标；真实的 `Pet_Hana_Skill_Heal`、`Sword`、`Magicsmash`、`Explode`、`Leap`、`Dodge` 与 `Pet_Interact_Hana` 均已通过；`Sword` 三段连击从 100 打到 78.34，`Magicsmash`、`Explode` 图腾与 `Leap` 范围伤害均生效；范围伤害不伤主人或旁观玩家但仍伤敌人；半血自动治疗包装在 100% 宠物生命时不触发、在低于 50% 时触发真实治疗；受击触发的 Dodge 通过原技能 `CancelEvent` 真正取消该次伤害并治疗主人，处于全局冷却时不会免伤（探针 43/43）。
 
-新版 Hana 配置样例见 [examples/hana.yml](examples/hana.yml)，其中使用 `random:` 定时随机施放四个战斗技能，并通过 [examples/LiuPets_Hana_Support.yml](examples/LiuPets_Hana_Support.yml) 的 `LiuPets_Hana_HealCheck` 每 100 tick 检查半血自动治疗；需要将该包装文件一并放入 MythicMobs 技能目录并重载。仍有待完成：Dodge 的自动受击概率与真正取消伤害、生产服旧配置/权限迁移以及完整实机验收；不要直接把旧版 `rpg_pet_hana.yml` 里的 MythicMob 整个当作新版宠物实体使用，新版实体、跟随和冷却由 LiuPets 管理，MythicMobs 只负责技能表现。
+新版 Hana 配置样例见 [examples/hana.yml](examples/hana.yml)：`random:` 定时随机施放四个战斗技能，`Damaged: random:mm:Pet_Hana_Skill_Dodge,heal:0,heal:0` 以 1/3 概率触发受击闪避，并通过 [examples/LiuPets_Hana_Support.yml](examples/LiuPets_Hana_Support.yml) 的 `LiuPets_Hana_HealCheck` 每 100 tick 检查半血自动治疗；需要将该包装文件一并放入 MythicMobs 技能目录并重载。仍需完成：生产服旧配置/权限迁移以及完整实机验收；不要直接把旧版 `rpg_pet_hana.yml` 里的 MythicMob 整个当作新版宠物实体使用，新版实体、跟随和冷却由 LiuPets 管理，MythicMobs 只负责技能表现。
 
 ## ModelEngine 坐骑
 

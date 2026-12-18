@@ -86,7 +86,10 @@ public final class PetListener implements Listener {
         var victimPet = service.entities.get(event.getEntity().getUniqueId());
         if (!(event instanceof EntityDamageByEntityEvent hit)) {
             if (victimPet != null) {
-                victimPet.fire("Damaged");
+                if (victimPet.fireDamaged()) {
+                    event.setCancelled(true);
+                    return;
+                }
                 if (event.isCancelled()) return;
                 if (fatal(event, victimPet)) {
                     event.setCancelled(true);
@@ -124,7 +127,10 @@ public final class PetListener implements Listener {
             return;
         }
         if (victimPet != null) {
-            victimPet.fire("Damaged");
+            if (victimPet.fireDamaged()) {
+                event.setCancelled(true);
+                return;
+            }
             if (event.isCancelled()) return;
             if (fatal(event, victimPet)) {
                 event.setCancelled(true);
