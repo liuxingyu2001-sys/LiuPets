@@ -109,9 +109,9 @@ Combat:
 
 ## 图鉴与喂养
 
-顶部的书、星星和马鞍分别切换全部伙伴、收藏和坐骑。点击详情页的星星添加或取消收藏。/pets favorites 直达收藏页，/pets info 查看当前伙伴，/pets info fox 查看已解锁的指定伙伴。收藏按玩家与宠物 ID 保存在 PDC 中。
+顶部的书、星星和马鞍分别切换全部伙伴、我的收藏和我的坐骑。全部伙伴页会列出所有已配置的宠物，已拥有的排在前面，尚未拥有的以灰色显示。左键可打开任意宠物的图鉴详情，尚未拥有的伙伴会显示所需权限和解锁提示，但不能召唤或加入收藏；星标页和坐骑页只列出已拥有且符合条件的伙伴。点击详情页的星星添加或取消收藏。/pets favorites 直达收藏页，/pets info 查看当前伙伴，/pets info fox 查看指定宠物的图鉴详情（尚未拥有的也可以预览）。收藏按玩家与宠物 ID 保存在 PDC 中。
 
-左键查看详情，右键快速召唤或收回。下方指南针打开当前伙伴，紫水晶施放手动技能。图鉴每页 28 只。喂食时手持指定物品，右键自己的宠物，每次恢复 4 点宠物生命并增加 5 点亲密度。满血且亲密度达 100 后不消耗。亲密度按宠物 ID 存在玩家 PDC 中，改 ID 即视为另一只宠物。
+左键查看详情；已拥有的伙伴可右键快速召唤或收回。下方指南针打开当前伙伴，紫水晶施放手动技能。图鉴每页 28 只。喂食时手持指定物品，右键自己的宠物，每次恢复 4 点宠物生命并增加 5 点亲密度。满血且亲密度达 100 后不消耗。亲密度按宠物 ID 存在玩家 PDC 中，改 ID 即视为另一只宠物。
 
 下列键直接放入对应宠物文件。Icon.Material 和可选的 Icon.CustomModelData 是 CraftEngine 图标不可用时的备用配置，需要客户端资源包提供对应贴图。Icon.Description 的文本列表显示在详情页。Food 可以填原版材质名或 CraftEngine 完整 ID。只使用原版物品时删除 CraftEngine 行。
 
@@ -184,7 +184,7 @@ if (api != null && api.available(player, "fox")) {
 
 granted 查询直接授权，owned 包含公开、权限和直接授权三种来源。unlock 和 lock 仅在授权记录发生改变时返回 true。重复发奖应结合 granted 判断。available 表示满足权限和等级要求，实际召唤仍需检查复活冷却和模型可用性。
 
-favorite(player, id) 查询收藏，setFavorite(player, id, enabled) 在收藏状态改变时返回 true。openDetails(player, id) 打开指定伙伴的详情。
+favorite(player, id) 查询收藏，setFavorite(player, id, enabled) 在收藏状态改变时返回 true。openDetails(player, id) 打开任意已配置伙伴的图鉴详情，尚未拥有的伙伴也可预览。
 
 ### 事件
 

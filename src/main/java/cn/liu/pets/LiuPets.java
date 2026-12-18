@@ -97,6 +97,7 @@ public final class LiuPets extends JavaPlugin implements Listener, LiuPetsAPI {
     }
 
     String requirement(Player player, Definition d) {
+        if (!owned(player, d.id())) return "§7需要权限 §f" + d.permission();
         if (d.level() == 0) return "§a已解锁";
         int value = levels.current(player, d.skill());
         if (value < 0) return "§cmcMMO 等级暂不可用";
@@ -234,8 +235,9 @@ public final class LiuPets extends JavaPlugin implements Listener, LiuPetsAPI {
     }
 
     public boolean openDetails(Player player, String id) {
-        if (!player.hasPermission("liupets.use") || !owned(player,id)) return false;
-        menus.showDetails(player,pets.get(id));
+        var d = pets.get(id);
+        if (d == null || !player.hasPermission("liupets.use")) return false;
+        menus.showDetails(player, d);
         return true;
     }
 
@@ -663,7 +665,9 @@ public final class LiuPets extends JavaPlugin implements Listener, LiuPetsAPI {
             } else choices.addAll(pets.keySet());
         } else if (!(sender instanceof Player p) || args.length != 2) {
             return List.of();
-        } else if ("spawn".equalsIgnoreCase(args[0]) || "info".equalsIgnoreCase(args[0])) {
+        } else if ("info".equalsIgnoreCase(args[0])) {
+            choices.addAll(pets.keySet());
+        } else if ("spawn".equalsIgnoreCase(args[0])) {
             for (var d : pets.values()) if (owned(p,d.id())) choices.add(d.id());
         } else if ("skill".equalsIgnoreCase(args[0])) {
             var c = active.get(p.getUniqueId());
@@ -703,7 +707,7 @@ public final class LiuPets extends JavaPlugin implements Listener, LiuPetsAPI {
             else if (args[0].equalsIgnoreCase("favorites")) menus.favorites(p);
             else if (args[0].equalsIgnoreCase("info")) {
                 String id = args.length == 2 ? args[1] : c == null ? "" : c.pet.id();
-                if (!openDetails(p,id)) p.sendMessage("§e请用 /pets info <已解锁的宠物 ID> 查看详情");
+                if (!openDetails(p,id)) p.sendMessage("§e请用 /pets info <宠物 ID> 查看图鉴详情");
             }
             else if (args[0].equalsIgnoreCase("mount")) {
                 if (!mount(p)) p.sendMessage("§e请靠近已召唤的坐骑，并检查驾驶座和骑乘权限");

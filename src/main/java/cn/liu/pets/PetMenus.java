@@ -78,36 +78,79 @@ final class PetMenus implements Listener {
     void showDetails(Player player, Definition pet) { details(player, pet, 0, 0, Filter.ALL); }
 
     private void open(Player p, int page, Filter filter) {
-        var list = pets.values().stream().filter(d -> plugin.owned(p,d.id()))
+        var list = pets.values().stream()
                 .filter(d -> switch (filter) {
                     case ALL -> true;
-                    case FAVORITES -> plugin.favorite(p,d.id());
-                    case MOUNTS -> d.mountable();
-                }).toList();
+                    case FAVORITES -> plugin.owned(p,d.id()) && plugin.favorite(p,d.id());
+                    case MOUNTS -> plugin.owned(p,d.id()) && d.mountable();
+                })
+                .sorted(Comparator.comparing((Definition d) -> filter == Filter.ALL && !plugin.owned(p,d.id())))
+                .toList();
         int pages = Math.max(1, (list.size() + 27) / 28);
         int index = Math.min(page, pages - 1);
         var menu = new Menu("§3§l" + filter.title + "  §8·  " + (index + 1) + " / " + pages);
         var current = plugin.active(p.getUniqueId()).orElse(null);
+        int ownedCount = (int) list.stream().filter(d -> plugin.owned(p,d.id())).count();
         for (var tab : Filter.values()) {
             var icon = new ItemStack(tab.icon);
             if (tab == filter) icon.editMeta(meta -> meta.setEnchantmentGlintOverride(true));
+            String count = switch (tab) {
+                case ALL -> "§f已拥有 " + ownedCount + " §7/ §f共 " + list.size() + " 只";
+                case FAVORITES -> "§f收藏 " + list.size() + " 只";
+                case MOUNTS -> "§f可用坐骑 " + list.size() + " 只";
+            };
             menu.button(tab.slot, icon, (tab == filter ? "§b◆ " : "§7") + tab.title,
-                    () -> open(p,0,tab), tab == filter ? "§f共 " + list.size() + " 只" : "§e点击切换");
+                    () -> open(p,0,tab), tab == filter ? count : "§e点击切换");
         }
-        if (list.isEmpty()) menu.button(22, new ItemStack(Material.MAP),
-                filter == Filter.FAVORITES ? "§e还没有收藏" : "§7暂无可用伙伴",
-                () -> open(p,0), filter == Filter.FAVORITES ? "§7在详情页点击星星即可收藏" : "§7点击返回全部伙伴");
+        if (list.isEmpty()) {
+            String emptyTitle;
+            String emptyHint;
+            Runnable emptyAction;
+            switch (filter) {
+                case FAVORITES -> {
+                    emptyTitle = "§e还没有收藏";
+                    emptyHint = "§7打开任一伙伴详情，点击星星即可收藏";
+                    emptyAction = () -> open(p,0);
+                }
+                case MOUNTS -> {
+                    emptyTitle = "§7暂无可用坐骑";
+                    emptyHint = "§7解锁可骑乘伙伴后会显示在这里";
+                    emptyAction = () -> open(p,0);
+                }
+                default -> {
+                    emptyTitle = "§7暂无伙伴";
+                    emptyHint = "§7请管理员在 Pets 目录添加配置";
+                    emptyAction = null;
+                }
+            }
+            menu.button(22, new ItemStack(Material.MAP), emptyTitle, emptyAction, emptyHint);
+        }
         for (int i = 0; i < 28 && i + index * 28 < list.size(); i++) {
             var d = list.get(i + index * 28);
+            boolean owned = plugin.owned(p,d.id());
+            boolean favorite = plugin.favorite(p,d.id());
             boolean here = current != null && current.pet().id().equals(d.id());
             int slot = 10 + (i / 7) * 9 + i % 7;
             var progress = d.growth().read(p);
             var icon = items.icon(d);
             if (here) icon.editMeta(m -> m.setEnchantmentGlintOverride(true));
-            menu.button(slot, icon, (plugin.favorite(p,d.id()) ? "§e★ " : "") + (here ? "§a◆ " : "§f") + plugin.displayName(p,d.id()), () -> details(p, d, index, 0, filter),
-                    here ? (current.fighting() ? "§c战斗中" : current.riding() ? "§b骑乘中" : current.following() ? "§a正在跟随" : "§e原地待命") : plugin.requirement(p,d), "§c♥ §f" + (int)progress.maxHealth() + "   §eLv." + progress.level() + "   §d亲密度 §f" + plugin.affinity(p,d.id()),
-                    "", "§e左键 §7查看详情", "§b右键 §7" + (here ? "收回" : "召唤"));
-            menu.actions.put(slot + 54, () -> {
+            var lore = new ArrayList<String>();
+            lore.add(here ? (current.fighting() ? "§c战斗中" : current.riding() ? "§b骑乘中"
+                    : current.following() ? "§a正在跟随" : "§e原地待命") : plugin.requirement(p,d));
+            lore.add(owned ? "§c♥ §f" + (int)progress.maxHealth() + "   §eLv." + progress.level()
+                    + "   §d亲密度 §f" + plugin.affinity(p,d.id())
+                    : "§c基础生命 §f" + (int)progress.maxHealth() + "   §8· §7初始等级 §fLv." + progress.level());
+            lore.add("");
+            if (owned) {
+                lore.add("§e左键 §7查看详情");
+                lore.add("§b右键 §7" + (here ? "收回" : "召唤"));
+            } else {
+                lore.add("§8尚未拥有，可在详情页查看能力");
+                lore.add("§e左键 §7查看图鉴");
+            }
+            menu.button(slot, icon, (favorite ? "§e★ " : "") + (here ? "§a◆ " : owned ? "§f" : "§7")
+                    + plugin.displayName(p,d.id()), () -> details(p, d, index, 0, filter), lore.toArray(String[]::new));
+            if (owned || here) menu.actions.put(slot + 54, () -> {
                 p.closeInventory();
                 if (stillActive(p,current) && here) plugin.revoke(p);
                 else if (!here) plugin.spawn(p,d.id());
@@ -122,16 +165,17 @@ final class PetMenus implements Listener {
     }
 
     private void details(Player p, Definition d, int page, int skillsPage, Filter filter) {
-        if (!plugin.owned(p,d.id())) { open(p,page); return; }
         var menu = new Menu("§3§l伙伴详情  §8·  " + plugin.displayName(p,d.id()));
         var c = plugin.active(p.getUniqueId()).orElse(null);
         boolean here = c != null && c.pet().id().equals(d.id());
+        boolean owned = plugin.owned(p,d.id());
         var progress = d.growth().read(p);
         long wait = Math.max(0, (plugin.respawnAt(p,d) - System.currentTimeMillis() + 999) / 1000);
         int filled = progress.nextThreshold() < 0 ? 10 : (int) (10L * (progress.experience() - progress.threshold())
                 / (progress.nextThreshold() - progress.threshold()));
         String meter = "§a" + "▰".repeat(filled) + "§8" + "▰".repeat(10-filled);
-        String status = here ? (c.fighting() ? "§c正在战斗" : c.riding() ? "§b骑乘中" : c.following() ? "§a正在跟随" : "§e原地待命")
+        String status = !owned ? "§c尚未解锁"
+                : here ? (c.fighting() ? "§c正在战斗" : c.riding() ? "§b骑乘中" : c.following() ? "§a正在跟随" : "§e原地待命")
                 : wait > 0 ? "§e休息中 · " + wait + " 秒" : "§7等待召唤";
         menu.button(11, new ItemStack(Material.EXPERIENCE_BOTTLE), "§eLv." + progress.level() + "  " + progress.name(), null,
                 meter, progress.nextThreshold() < 0 ? "§a已满级" : "§7经验 §f" + progress.experience() + " / " + progress.nextThreshold(),
@@ -144,24 +188,28 @@ final class PetMenus implements Listener {
                         : "§7战斗协助 §8未启用");
         var lore = new ArrayList<>(d.description());
         if (!lore.isEmpty()) lore.add("");
+        if (!owned) lore.add("§c尚未解锁");
         lore.add("§c♥ §f" + (here ? Math.ceil(c.health()) + " / " : "") + progress.maxHealth());
         lore.add("§d亲密度 §f" + plugin.affinity(p,d.id()) + " / 100");
         lore.add("§7跟随距离 §f" + d.distance() + " 格");
         lore.add(d.food().isBlank() ? "§7无需喂食" : "§7手持 §e" + d.food() + " §7右键喂食");
-        menu.button(13, items.icon(d), "§b" + plugin.displayName(p,d.id()), null, lore.toArray(String[]::new));
+        menu.button(13, items.icon(d), (owned ? "§b" : "§7") + plugin.displayName(p,d.id()), null, lore.toArray(String[]::new));
         boolean favorite = plugin.favorite(p,d.id());
-        menu.button(42, new ItemStack(favorite ? Material.NETHER_STAR : Material.GLOWSTONE_DUST),
+        if (owned || favorite)
+            menu.button(42, new ItemStack(favorite ? Material.NETHER_STAR : Material.GLOWSTONE_DUST),
                 favorite ? "§e★ 取消收藏" : "§e☆ 加入收藏", () -> {
                     if (plugin.setFavorite(p,d.id(),!favorite))
                         p.playSound(p.getLocation(), "ui.button.click", 0.5f, favorite ? 0.8f : 1.3f);
                     details(p,d,page,skillsPage,filter);
-                }, "§7收藏的伙伴可在图鉴星标页找到");
-        menu.button(22, new ItemStack(here ? Material.LEAD : Material.ENDER_PEARL),
+                }, owned ? "§7收藏的伙伴可在图鉴星标页找到" : "§7当前已失去使用权限，可取消收藏");
+        if (owned) menu.button(22, new ItemStack(here ? Material.LEAD : Material.ENDER_PEARL),
                 here ? "§6收回伙伴" : "§a召唤伙伴", () -> {
                     p.closeInventory();
                     if (!here) plugin.spawn(p,d.id());
                     else if (stillActive(p,c)) plugin.revoke(p);
                 });
+        else menu.button(22, new ItemStack(Material.BARRIER), "§c尚未解锁", null,
+                plugin.requirement(p,d), "§7获得授权后即可召唤伙伴");
         if (here) {
             menu.button(20, new ItemStack(c.following() ? Material.OAK_FENCE : Material.FEATHER),
                     c.following() ? "§e原地待命" : "§a恢复跟随", () -> {
@@ -192,8 +240,8 @@ final class PetMenus implements Listener {
                 if (here && stillActive(p,c)) {
                     p.closeInventory();
                     if (!plugin.cast(p,key.substring(8))) p.sendMessage("§e技能冷却中或暂不可用");
-                } else p.sendMessage("§e请先召唤该伙伴并等待技能冷却");
-            }, here ? "§e点击施放 §8· §71 秒冷却" : "§7召唤后可用");
+                } else p.sendMessage(owned ? "§e请先召唤该伙伴并等待技能冷却" : "§c该伙伴尚未解锁");
+            }, here ? "§e点击施放 §8· §71 秒冷却" : owned ? "§7召唤后可用" : "§c解锁后可用");
         }
         if (skillsPage > 0) menu.button(46,new ItemStack(Material.ARROW),"§b上一组技能",()->details(p,d,page,skillsPage-1,filter));
         if (signals.size() > (skillsPage+1)*7) menu.button(52,new ItemStack(Material.ARROW),"§b下一组技能",()->details(p,d,page,skillsPage+1,filter));

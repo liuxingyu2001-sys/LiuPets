@@ -40,5 +40,6 @@ public interface LiuPetsAPI {
     boolean favorite(Player player, String id);
     boolean setFavorite(Player player, String id, boolean enabled);
     void openMenu(Player player);
+    /** Opens the catalog details for a configured pet, including a locked preview. */
     boolean openDetails(Player player, String id);
 }
