@@ -76,6 +76,7 @@ cn.liu.pets
 
 ## 配置与文档
 
+- 旧版 MCPets/LiuPets 迁移用 `tools/migrate_pets.py <plugins> [--output file.zip]`，只读旧目录生成 Pets 副本+=review.txt；旧 Levels.DamageModifier 转为 Combat.Damage 首级值 + 每级 DamageMultiplier（相对倍率），未支持的旧属性/技能行进 review。`python -X utf8 -m unittest -v tools/test_migrate_pets.py` 是纯 Python 单测；脚本不要自动写入/覆盖任何正式服目录。
 - 默认宠物资源在 `src/main/resources/Pets/fox.yml`，运行时目录是服务端 `plugins/LiuPets/Pets`；首次目录不存在才保存默认狐狸。YAML 的数值/布尔不要加引号，未知 `Combat` 字段、重复 ID、非法范围等应报清晰中文错误并保留旧配置。
 - 根命令 `/pets`（别名 `lpets`），玩家权限 `liupets.use` 默认开启，管理权限 `liupets.admin` 默认 op。配置项、命令、PlaceholderAPI 变量、API 行为变更时同步更新 `README.md`。
 - 玩家文档、面向玩家的文案与提交信息用中文；代码注释可沿用现有的英文风格。日志/异常避免无上下文堆栈，玩家侧错误要能行动（保留旧配置、指出文件和原因）。

@@ -212,7 +212,7 @@ Combat:
 
 ## 迁移
 
-在装有 Python 3 和 PyYAML 的环境运行 `python3 tools/migrate_pets.py /mc/fb/plugins > pets.zip`（Linux）。脚本只读取配置。压缩包内 Pets 为转换副本，review.txt 列出未转换条目。先检查技能、实体与模型，再复制到独立测试服。模型附加参数、复杂条件、原 AI 和技能目标不会自动还原。保留的旧字段中，伤害与抗性系数、背包、皮肤和自定义图标模型数据尚未接入，玩家数据未迁移。
+在装有 Python 3 和 PyYAML 的环境运行 `python3 tools/migrate_pets.py /mc/fb/plugins --output pets.zip`（Linux；也可用标准输出重定向）。脚本只读取配置。压缩包内 Pets 为转换副本，review.txt 列出未转换条目。旧版 Levels 的 `DamageModifier` 会转换为 `Combat.Damage` 基础值加每级 `DamageMultiplier`，保留原来的相对成长；`ResistanceModifier`、Power、Announcement、背包扩展、皮肤和自定义图标模型数据仍未映射。先检查技能、实体与模型，再复制到独立测试服。模型附加参数、复杂条件、原 AI 和技能目标不会自动还原；玩家数据不会迁移。
 
 ## 图鉴与喂养
 
