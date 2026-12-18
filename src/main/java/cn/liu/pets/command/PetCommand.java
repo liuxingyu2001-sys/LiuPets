@@ -75,7 +75,9 @@ public final class PetCommand implements TabExecutor {
     private void sendHelp(CommandSender sender) {
         sender.sendMessage("§3✦ §bLiuPets 指令");
         sender.sendMessage("§b/pets §7· 打开伙伴图鉴");
-        sender.sendMessage("§b右键伙伴 §7· 打开专属交互面板  §8潜行并手持食物右键 · 快速喂食");
+        sender.sendMessage("§b右键伙伴 §7· 打开专属交互面板");
+        sender.sendMessage("§b左键 / 潜行右键伙伴 §7· 触发互动技能  §8潜行并手持食物右键 · 快速喂食");
+        sender.sendMessage("§b手持原版盔甲右键伙伴 §7· 快速穿戴  §8在伙伴面板中管理装备");
         sender.sendMessage("§b/pets spawn <ID> §7· 召唤伙伴  §b/pets revoke §7· 收回");
         sender.sendMessage("§b/pets stay §7· 原地待命  §b/pets follow §7· 恢复跟随  §b/pets recall §7· 召回");
         sender.sendMessage("§b/pets mount §7· 骑乘  §b/pets dismount §7· 下坐骑");

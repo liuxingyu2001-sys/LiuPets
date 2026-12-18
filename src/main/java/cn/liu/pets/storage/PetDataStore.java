@@ -4,10 +4,13 @@ import cn.liu.pets.api.LiuPetsAPI;
 import cn.liu.pets.config.Definition;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 import java.util.UUID;
 
 /**
@@ -86,6 +89,26 @@ public final class PetDataStore {
         player.getPersistentDataContainer().set(respawnKey(pet), PersistentDataType.LONG, timestamp);
     }
 
+    public ItemStack armor(Player player, Definition pet, EquipmentSlot slot) {
+        byte[] bytes = player.getPersistentDataContainer().get(armorKey(slot, pet), PersistentDataType.BYTE_ARRAY);
+        if (bytes == null) return null;
+        try {
+            ItemStack item = ItemStack.deserializeBytes(bytes);
+            return item.getType().isAir() ? null : item;
+        } catch (RuntimeException e) {
+            player.getPersistentDataContainer().remove(armorKey(slot, pet));
+            plugin.getLogger().warning("无法读取伙伴 " + pet.id() + " 的 " + slot.name() + " 栏装备: " + e.getMessage());
+            return null;
+        }
+    }
+
+    public void setArmor(Player player, Definition pet, EquipmentSlot slot, ItemStack item) {
+        var container = player.getPersistentDataContainer();
+        var key = armorKey(slot, pet);
+        if (item == null || item.getType().isAir()) container.remove(key);
+        else container.set(key, PersistentDataType.BYTE_ARRAY, item.asOne().serializeAsBytes());
+    }
+
     private String token(Definition pet) {
         return UUID.nameUUIDFromBytes(pet.id().getBytes(StandardCharsets.UTF_8)).toString();
     }
@@ -100,4 +123,7 @@ public final class PetDataStore {
     private NamespacedKey favoriteKey(Definition pet) { return key("favorite_xp_", pet); }
     private NamespacedKey grantKey(Definition pet) { return key("grant_xp_", pet); }
     private NamespacedKey respawnKey(Definition pet) { return key("respawn_xp_", pet); }
+    private NamespacedKey armorKey(EquipmentSlot slot, Definition pet) {
+        return key("armor_" + slot.name().toLowerCase(Locale.ROOT) + "_", pet);
+    }
 }

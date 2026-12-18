@@ -20,6 +20,8 @@ import java.util.*;
 import java.util.logging.*;
 
 public final class PetService implements LiuPetsAPI {
+    public static final List<EquipmentSlot> ARMOR_SLOTS = List.of(
+            EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET);
     private final JavaPlugin plugin;
     private final Logger log;
     final PetMenus menus;
@@ -399,6 +401,7 @@ public final class PetService implements LiuPetsAPI {
         if (placeholders != null) placeholders.forget(p.getUniqueId());
         if ("REVOKE".equals(reason)) c.fire("Despawn");
         c.fight.stop(c.mob);
+        captureArmor(c);
         try { c.model.close(); }
         catch (RuntimeException | LinkageError e) { log.warning(e.toString()); }
         finally { if (!c.mob.isDead()) c.mob.remove(); }
@@ -441,6 +444,8 @@ public final class PetService implements LiuPetsAPI {
                 Bukkit.getMobGoals().removeAllGoals(m);
             });
             if (!mob.isValid()) throw new IllegalStateException("生成被取消");
+            protectFromSunlight(mob);
+            restoreArmor(p, d, mob);
             var c = new Companion(this, p, d, mob);
             if (!d.model().isBlank()) {
                 if (!Bukkit.getPluginManager().isPluginEnabled("ModelEngine"))
@@ -520,6 +525,150 @@ public final class PetService implements LiuPetsAPI {
         return true;
     }
 
+    public boolean supportsArmor(Player player) {
+        var c = active.get(player.getUniqueId());
+        if (c == null || !armorCapable(c.mob)) return false;
+        for (var slot : ARMOR_SLOTS) if (c.mob.canUseEquipmentSlot(slot)) return true;
+        return false;
+    }
+
+    public boolean canWearArmor(Player player, EquipmentSlot slot) {
+        var c = active.get(player.getUniqueId());
+        return c != null && armorCapable(c.mob) && isArmorSlot(slot) && c.mob.canUseEquipmentSlot(slot);
+    }
+
+    public ItemStack armor(Player player, EquipmentSlot slot) {
+        var c = active.get(player.getUniqueId());
+        if (c == null || !isArmorSlot(slot)) return null;
+        var equipment = c.mob.getEquipment();
+        if (equipment == null) return null;
+        var item = equipment.getItem(slot);
+        return item == null || item.getType().isAir() ? null : item.clone();
+    }
+
+    /** Returns the vanilla armor slot for a wearable item, or null for anything else. */
+    public EquipmentSlot armorSlot(ItemStack item) {
+        if (item == null || item.getType().isAir()) return null;
+        var slot = item.getType().getEquipmentSlot();
+        return isArmorSlot(slot) ? slot : null;
+    }
+
+    /** Equips one matching armor item from the player's main hand. */
+    public boolean equipArmor(Player player, EquipmentSlot slot) {
+        var c = active.get(player.getUniqueId());
+        if (c == null || !armorCapable(c.mob) || !isArmorSlot(slot) || !c.mob.isValid()
+                || !c.mob.canUseEquipmentSlot(slot)) return false;
+        var inventory = player.getInventory();
+        return equipArmor(player, c, slot, inventory.getHeldItemSlot(), false);
+    }
+
+    /** Equips the first matching armor item from the player's backpack or off hand. */
+    public boolean equipArmorFromInventory(Player player, EquipmentSlot slot) {
+        var c = active.get(player.getUniqueId());
+        if (c == null || !armorCapable(c.mob) || !isArmorSlot(slot) || !c.mob.isValid()
+                || !c.mob.canUseEquipmentSlot(slot)) return false;
+        var inventory = player.getInventory();
+        for (int i = 0; i < 36; i++) {
+            if (armorSlot(inventory.getItem(i)) == slot) return equipArmor(player, c, slot, i, false);
+        }
+        if (armorSlot(inventory.getItemInOffHand()) == slot) return equipArmor(player, c, slot, 40, true);
+        player.sendMessage("§e背包里没有可装备的" + armorLabel(slot));
+        return false;
+    }
+
+    public boolean unequipArmor(Player player, EquipmentSlot slot) {
+        var c = active.get(player.getUniqueId());
+        if (c == null || !isArmorSlot(slot) || !c.mob.isValid()) return false;
+        var equipment = c.mob.getEquipment();
+        if (equipment == null) return false;
+        var item = equipment.getItem(slot);
+        if (item == null || item.getType().isAir()) return false;
+        equipment.setItem(slot, null);
+        data.setArmor(player, c.pet, slot, null);
+        giveOrDrop(player, item.clone());
+        player.playSound(player.getLocation(), "item.armor.equip_generic", 0.55f, 0.85f);
+        return true;
+    }
+
+    private boolean equipArmor(Player player, Companion c, EquipmentSlot slot, int sourceSlot, boolean offhand) {
+        var inventory = player.getInventory();
+        var source = offhand ? inventory.getItemInOffHand() : inventory.getItem(sourceSlot);
+        if (armorSlot(source) != slot) return false;
+        var equipment = c.mob.getEquipment();
+        if (equipment == null) return false;
+        var previous = equipment.getItem(slot);
+        if (previous != null && previous.getType().isAir()) previous = null;
+        var worn = source.asOne();
+        if (player.getGameMode() != GameMode.CREATIVE) {
+            source.subtract(1);
+            var remainder = source.getAmount() > 0 ? source : null;
+            if (offhand) inventory.setItemInOffHand(remainder);
+            else inventory.setItem(sourceSlot, remainder);
+        }
+        if (previous != null) giveOrDrop(player, previous.clone());
+        equipment.setItem(slot, worn);
+        equipment.setDropChance(slot, 0f);
+        data.setArmor(player, c.pet, slot, worn);
+        player.playSound(player.getLocation(), "item.armor.equip_generic", 0.65f, 1f);
+        return true;
+    }
+
+    private void restoreArmor(Player player, Definition pet, Mob mob) {
+        var equipment = mob.getEquipment();
+        if (equipment == null) return;
+        for (var slot : ARMOR_SLOTS) {
+            var item = data.armor(player, pet, slot);
+            if (item == null) continue;
+            if (!armorCapable(mob) || !mob.canUseEquipmentSlot(slot) || armorSlot(item) != slot) {
+                data.setArmor(player, pet, slot, null);
+                giveOrDrop(player, item);
+                continue;
+            }
+            equipment.setItem(slot, item.asOne());
+            equipment.setDropChance(slot, 0f);
+        }
+    }
+
+    /** Saves the current entity equipment; called before removing a live or dead companion. */
+    private void captureArmor(Companion c) {
+        if (!c.mob.isValid() && !c.mob.isDead()) return;
+        var equipment = c.mob.getEquipment();
+        if (equipment == null) return;
+        for (var slot : ARMOR_SLOTS) data.setArmor(c.owner, c.pet, slot, equipment.getItem(slot));
+    }
+
+    private void giveOrDrop(Player player, ItemStack item) {
+        if (item == null || item.getType().isAir()) return;
+        var leftovers = player.getInventory().addItem(item);
+        for (var leftover : leftovers.values()) player.getWorld().dropItemNaturally(player.getLocation(), leftover);
+    }
+
+    private void protectFromSunlight(Mob mob) {
+        if (mob instanceof Zombie zombie) zombie.setShouldBurnInDay(false);
+        else if (mob instanceof AbstractSkeleton skeleton) skeleton.setShouldBurnInDay(false);
+        else if (mob instanceof Phantom phantom) phantom.setShouldBurnInDay(false);
+    }
+
+    private boolean isArmorSlot(EquipmentSlot slot) {
+        return slot == EquipmentSlot.HEAD || slot == EquipmentSlot.CHEST
+                || slot == EquipmentSlot.LEGS || slot == EquipmentSlot.FEET;
+    }
+
+    /** Vanilla mobs whose humanoid armor model actually renders armor. */
+    private boolean armorCapable(Mob mob) {
+        return mob instanceof Zombie || mob instanceof AbstractSkeleton;
+    }
+
+    private String armorLabel(EquipmentSlot slot) {
+        return switch (slot) {
+            case HEAD -> "头盔";
+            case CHEST -> "胸甲";
+            case LEGS -> "护腿";
+            case FEET -> "靴子";
+            default -> "盔甲";
+        };
+    }
+
     private int findFoodSlot(PlayerInventory inventory, String food) {
         int held = inventory.getHeldItemSlot();
         if (items.matches(food, inventory.getItem(held))) return held;
@@ -537,9 +686,8 @@ public final class PetService implements LiuPetsAPI {
     }
 
     boolean validEnemy(Entity candidate, Player owner) {
-        return candidate instanceof Enemy enemy && enemy.isValid() && !enemy.isDead()
-                && !enemy.isInvulnerable() && enemy.getWorld() == owner.getWorld()
-                && !entities.containsKey(enemy.getUniqueId());
+        return candidate instanceof LivingEntity target && !entities.containsKey(target.getUniqueId())
+                && CompanionCombat.eligibleTarget(target, owner);
     }
 
     void engage(Companion c, Entity candidate) {

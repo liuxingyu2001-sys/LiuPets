@@ -66,7 +66,15 @@ public final class PetListener implements Listener {
             service.feed(c.owner);
             return;
         }
-        c.fire("Interact");
+        var armorSlot = service.armorSlot(hand);
+        if (armorSlot != null && service.canWearArmor(c.owner, armorSlot)) {
+            service.equipArmor(c.owner, armorSlot);
+            return;
+        }
+        if (c.owner.isSneaking()) {
+            c.fire("Interact");
+            return;
+        }
         if (service.active.get(c.owner.getUniqueId()) == c) service.menus.companion(c.owner, c.pet.id(), 0);
     }
 
@@ -77,9 +85,20 @@ public final class PetListener implements Listener {
             if (victimPet != null) victimPet.fire("Damaged");
             return;
         }
-        var source = service.combatant(hit.getDamager());
+        var source = hit.getDamageSource().getCausingEntity();
+        if (source == null) source = service.combatant(hit.getDamager());
         // Pet health belongs to combat with enemies, not to the owner's own swings or projectiles.
         if (victimPet != null && source == victimPet.owner) {
+            event.setCancelled(true);
+            if (event.getCause() == EntityDamageEvent.DamageCause.ENTITY_ATTACK
+                    && hit.getDamager() == victimPet.owner && service.tick >= victimPet.nextInteract) {
+                victimPet.nextInteract = service.tick + 5;
+                victimPet.fire("Interact");
+            }
+            return;
+        }
+        // A non-PvP world must protect companions just as it protects players.
+        if (victimPet != null && source instanceof Player && !event.getEntity().getWorld().getPVP()) {
             event.setCancelled(true);
             return;
         }

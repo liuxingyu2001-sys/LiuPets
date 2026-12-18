@@ -1,6 +1,8 @@
 package cn.liu.pets.runtime;
 
 import cn.liu.pets.config.Combat;
+import org.bukkit.GameMode;
+import org.bukkit.entity.Enemy;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
@@ -19,6 +21,17 @@ final class CompanionCombat {
 
     boolean engaged() { return target != null; }
 
+    /** Hostile mobs always qualify; players only while PvP is enabled in the current world. */
+    static boolean eligibleTarget(LivingEntity target, Player owner) {
+        if (target == owner || !target.isValid() || target.isDead() || target.isInvulnerable()
+                || target.getWorld() != owner.getWorld()) return false;
+        if (target instanceof Enemy) return true;
+        if (!(target instanceof Player player)) return false;
+        return owner.getWorld().getPVP()
+                && player.getGameMode() != GameMode.CREATIVE
+                && player.getGameMode() != GameMode.SPECTATOR;
+    }
+
     void stop(Mob mob) {
         if (target == null) return;
         target = null;
@@ -27,7 +40,7 @@ final class CompanionCombat {
 
     boolean advance(Mob pet, Player owner, Combat settings, double modifier, long tick) {
         if (target == null) return false;
-        if (!target.isValid() || target.isDead() || target.isInvulnerable() || tick >= expires
+        if (!eligibleTarget(target, owner) || tick >= expires
                 || target.getWorld() != owner.getWorld() || pet.getWorld() != owner.getWorld()
                 || target.getLocation().distanceSquared(owner.getLocation()) > settings.range() * settings.range()) {
             stop(pet);

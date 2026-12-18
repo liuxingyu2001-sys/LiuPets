@@ -13,6 +13,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import java.util.*;
 
@@ -48,6 +49,14 @@ public final class PetMenus implements Listener {
             this.slot = slot;
         }
     }
+
+    private record ArmorView(EquipmentSlot slot, int menuSlot, Material placeholder, String label) {}
+
+    private static final List<ArmorView> ARMOR_VIEWS = List.of(
+            new ArmorView(EquipmentSlot.HEAD, 19, Material.IRON_HELMET, "头盔"),
+            new ArmorView(EquipmentSlot.CHEST, 21, Material.IRON_CHESTPLATE, "胸甲"),
+            new ArmorView(EquipmentSlot.LEGS, 23, Material.IRON_LEGGINGS, "护腿"),
+            new ArmorView(EquipmentSlot.FEET, 25, Material.IRON_BOOTS, "靴子"));
 
     public void open(Player p, int page) { open(p, page, Filter.ALL); }
 
@@ -85,7 +94,8 @@ public final class PetMenus implements Listener {
         petLore.add("§7跟随距离 §f" + Text.number(d.distance()) + " 格");
         petLore.add("§7外观 §f" + (d.model().isBlank() ? "原版模型" : d.model()));
         petLore.add("");
-        petLore.add("§7右键伙伴可随时打开这个面板");
+        petLore.add("§7右键伙伴 §f打开这个面板");
+        petLore.add("§7左键或潜行右键 §f触发互动技能");
         menu.button(13, items.icon(d.customIcon(), d.icon(), d.modelData()), "§b" + c.displayName(), null, petLore.toArray(String[]::new));
 
         menu.button(15, new ItemStack(Material.CLOCK), "§b当前状态", null,
@@ -93,6 +103,19 @@ public final class PetMenus implements Listener {
                 d.combat().enabled() ? "§c战斗协助 §f伤害 " + Text.number(d.combat().damage()) + " §7· §f范围 " + Text.number(d.combat().range()) + " 格"
                         : "§7战斗协助 §8未启用",
                 "§7待在主人身边时会持续跟随");
+
+        if (plugin.supportsArmor(p)) {
+            int armorCount = 0;
+            for (var view : ARMOR_VIEWS) if (plugin.armor(p, view.slot()) != null) armorCount++;
+            menu.button(16, new ItemStack(Material.IRON_CHESTPLATE), "§b伙伴装备", () -> equipment(p, petId),
+                    "§7为伙伴穿戴原版盔甲",
+                    armorCount == 0 ? "§8当前未装备盔甲" : "§7当前已装备 §f" + armorCount + " §7件盔甲",
+                    "§e点击管理装备",
+                    "§8手持盔甲右键伙伴可快速穿戴");
+        } else {
+            menu.button(16, new ItemStack(Material.GRAY_DYE), "§8原版形态不支持盔甲", null,
+                    "§7这只伙伴的实体不能穿戴原版盔甲");
+        }
 
         menu.button(20, new ItemStack(c.following() ? Material.OAK_FENCE : Material.FEATHER),
                 c.following() ? "§e原地待命" : "§a恢复跟随", () -> {
@@ -180,6 +203,71 @@ public final class PetMenus implements Listener {
                 () -> companion(p, petId, skillPage - 1));
         if (skillPage + 1 < pages) menu.button(52, new ItemStack(Material.ARROW), "§b下一组技能",
                 () -> companion(p, petId, skillPage + 1));
+        menu.button(49, new ItemStack(Material.BARRIER), "§c关闭面板", p::closeInventory);
+        p.openInventory(menu.inv);
+    }
+
+    public void equipment(Player p, String petId) {
+        var c = plugin.active(p.getUniqueId()).orElse(null);
+        var d = pets.get(petId);
+        if (c == null || d == null || !c.pet().id().equals(petId) || !plugin.supportsArmor(p)) {
+            reopenCompanion(p, petId, 0);
+            return;
+        }
+        var menu = new PetMenu("§3§l伙伴装备  §8·  §b" + c.displayName(), pets);
+        menu.button(11, new ItemStack(Material.ARMOR_STAND), "§b穿戴原版盔甲", null,
+                "§7点击空槽，从背包自动装备对应护甲",
+                "§7点击已装备的护甲可卸下",
+                "§8手持护甲右键伙伴也可直接穿戴");
+        int equippedCount = 0;
+        for (var view : ARMOR_VIEWS) {
+            var item = plugin.armor(p, view.slot());
+            if (item != null) {
+                equippedCount++;
+                var shown = item.clone();
+                shown.editMeta(meta -> {
+                    var lore = meta.hasLore() ? new ArrayList<>(meta.lore()) : new ArrayList<Component>();
+                    if (!lore.isEmpty()) lore.add(Component.empty());
+                    lore.add(PetMenu.legacy("§e点击卸下" + view.label()));
+                    meta.lore(lore);
+                });
+                menu.inv.setItem(view.menuSlot(), shown);
+                menu.actions.put(view.menuSlot(), () -> {
+                    if (!stillActive(p, c)) {
+                        open(p, 0);
+                        return;
+                    }
+                    plugin.unequipArmor(p, view.slot());
+                    equipment(p, petId);
+                });
+            } else {
+                menu.button(view.menuSlot(), new ItemStack(view.placeholder()),
+                        "§7" + view.label() + "栏 §8· §7空", () -> {
+                            if (!stillActive(p, c)) {
+                                open(p, 0);
+                                return;
+                            }
+                            plugin.equipArmorFromInventory(p, view.slot());
+                            equipment(p, petId);
+                        }, "§7点击从背包装备" + view.label(), "§8会自动使用背包中第一件对应护甲");
+            }
+        }
+        if (equippedCount > 0) {
+            menu.button(31, new ItemStack(Material.CHEST), "§e卸下全部盔甲", () -> {
+                if (!stillActive(p, c)) {
+                    open(p, 0);
+                    return;
+                }
+                for (var view : ARMOR_VIEWS) plugin.unequipArmor(p, view.slot());
+                equipment(p, petId);
+            }, "§7把伙伴当前穿着的 §f" + equippedCount + " §7件盔甲放回背包");
+        } else {
+            menu.button(31, new ItemStack(Material.GRAY_DYE), "§8尚未装备盔甲", null,
+                    "§7点击上面的空槽从背包装备",
+                    "§8也支持手持护甲右键伙伴快速穿戴");
+        }
+        menu.button(40, new ItemStack(Material.ARROW), "§b返回伙伴面板", () -> companion(p, petId, 0),
+                "§7返回伙伴交互面板");
         menu.button(49, new ItemStack(Material.BARRIER), "§c关闭面板", p::closeInventory);
         p.openInventory(menu.inv);
     }
