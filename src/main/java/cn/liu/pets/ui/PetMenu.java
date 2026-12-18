@@ -1,14 +1,18 @@
 package cn.liu.pets.ui;
 
 import cn.liu.pets.config.Definition;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 
-import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /** One 54-slot LiuPets inventory with slot actions and a config snapshot. */
@@ -31,11 +35,22 @@ final class PetMenu implements InventoryHolder {
     public Inventory getInventory() { return inv; }
 
     void button(int slot, ItemStack item, String title, Runnable action, String... lore) {
+        List<Component> lines = new ArrayList<>(lore.length);
+        for (String line : lore) lines.add(legacy(line));
+        buttonComponents(slot, item, title, action, lines);
+    }
+
+    void buttonComponents(int slot, ItemStack item, String title, Runnable action, List<Component> lore) {
         item.editMeta(meta -> {
             meta.setDisplayName(title);
-            meta.setLore(Arrays.asList(lore));
+            meta.lore(lore);
         });
         inv.setItem(slot, item);
         if (action != null) actions.put(slot, action);
+    }
+
+    static Component legacy(String text) {
+        return LegacyComponentSerializer.legacySection().deserialize(text)
+                .decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE);
     }
 }

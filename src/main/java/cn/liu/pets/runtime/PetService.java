@@ -8,6 +8,8 @@ import cn.liu.pets.integration.*;
 import cn.liu.pets.model.*;
 import cn.liu.pets.storage.PetDataStore;
 import cn.liu.pets.ui.PetMenus;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.*;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.*;
@@ -115,7 +117,7 @@ public final class PetService implements LiuPetsAPI {
         if (d.level() == 0) return "§a已解锁";
         int value = levels.current(player, d.skill());
         if (value < 0) return "§cmcMMO 等级暂不可用";
-        return (value >= d.level() ? "§a✓ " : "§e需提升 ") + d.skill() + " " + value + " / " + d.level();
+        return (value >= d.level() ? "§a✓ " : "§e需提升 ") + LevelGate.skillName(d.skill()) + " " + value + " / " + d.level();
     }
 
     public boolean available(Player player, String id) {
@@ -494,7 +496,9 @@ public final class PetService implements LiuPetsAPI {
         var inventory = player.getInventory();
         int foodSlot = findFoodSlot(inventory, c.pet.food());
         if (foodSlot < 0) {
-            player.sendMessage("§7背包里没有 §f" + c.pet.food() + " §7，无法喂食");
+            player.sendMessage(Component.text("背包里没有 ", NamedTextColor.GRAY)
+                    .append(items.displayName(c.pet.food()))
+                    .append(Component.text("，无法喂食", NamedTextColor.GRAY)));
             return false;
         }
         if (player.getGameMode() != GameMode.CREATIVE) {

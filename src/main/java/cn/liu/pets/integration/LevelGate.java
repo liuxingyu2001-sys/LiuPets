@@ -3,9 +3,22 @@ package cn.liu.pets.integration;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import java.lang.reflect.Method;
+import java.util.Locale;
+import java.util.Map;
 import java.util.logging.Logger;
 
 public final class LevelGate {
+    private static final Map<String,String> SKILL_NAMES = Map.ofEntries(
+            Map.entry("ACROBATICS", "杂技"), Map.entry("ALCHEMY", "炼金"),
+            Map.entry("ARCHERY", "箭术"), Map.entry("AXES", "斧技"),
+            Map.entry("CROSSBOWS", "弩术"), Map.entry("EXCAVATION", "挖掘"),
+            Map.entry("FISHING", "钓鱼"), Map.entry("HERBALISM", "草药学"),
+            Map.entry("MACES", "重锤"), Map.entry("MINING", "采矿"),
+            Map.entry("REPAIR", "修理"), Map.entry("SALVAGE", "分解"),
+            Map.entry("SMELTING", "冶炼"), Map.entry("SWORDS", "剑术"),
+            Map.entry("TAMING", "驯兽"), Map.entry("UNARMED", "格斗"),
+            Map.entry("WOODCUTTING", "砍树")
+    );
     private final Logger log;
     private Method level;
     private boolean warned;
@@ -35,5 +48,10 @@ public final class LevelGate {
             warned = true;
             return -1;
         }
+    }
+
+    /** Chinese label for a configured mcMMO skill; unknown custom names stay unchanged. */
+    public static String skillName(String skill) {
+        return SKILL_NAMES.getOrDefault(skill.toUpperCase(Locale.ROOT), skill);
     }
 }

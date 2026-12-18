@@ -5,6 +5,7 @@ import cn.liu.pets.config.Definition;
 import cn.liu.pets.integration.CraftEngineItems;
 import cn.liu.pets.runtime.PetService;
 import cn.liu.pets.util.Text;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
@@ -81,8 +82,8 @@ public final class PetMenus implements Listener {
         if (!d.name().equals(c.displayName())) petLore.add("§7伙伴种类 §f" + d.name());
         petLore.add("§c♥ 生命 §f" + (int) Math.ceil(c.health()) + " §7/ §f" + (int) progress.maxHealth());
         petLore.add("§d❤ 亲密度 §f" + c.bond() + " §7/ §f100");
-        petLore.add("§7跟随距离 §f" + d.distance() + " 格");
-        petLore.add("§7外观 §f" + (d.model().isBlank() ? "原版外观" : d.model()));
+        petLore.add("§7跟随距离 §f" + Text.number(d.distance()) + " 格");
+        petLore.add("§7外观 §f" + (d.model().isBlank() ? "原版模型" : d.model()));
         petLore.add("");
         petLore.add("§7右键伙伴可随时打开这个面板");
         menu.button(13, items.icon(d.customIcon(), d.icon(), d.modelData()), "§b" + c.displayName(), null, petLore.toArray(String[]::new));
@@ -102,12 +103,17 @@ public final class PetMenus implements Listener {
         if (d.food().isBlank()) {
             menu.button(22, new ItemStack(Material.COOKIE), "§8无需喂食", null, "§7这只伙伴不需要食物");
         } else {
-            menu.button(22, new ItemStack(Material.COOKIE), "§d喂食伙伴", () -> {
+            ItemStack foodIcon = items.resolve(d.food());
+            if (foodIcon == null) foodIcon = new ItemStack(Material.COOKIE);
+            var feedLore = new ArrayList<Component>();
+            feedLore.add(PetMenu.legacy("§7消耗背包中的 ").append(items.displayName(d.food()))
+                    .append(PetMenu.legacy(" §7×1")));
+            feedLore.add(PetMenu.legacy("§7恢复 §a4 点生命 §7与 §d5 点亲密度"));
+            feedLore.add(PetMenu.legacy("§8潜行并手持食物右键可快速喂食"));
+            menu.buttonComponents(22, foodIcon, "§d喂食伙伴", () -> {
                     if (stillActive(p, c)) plugin.feed(p);
                     reopenCompanion(p, petId, skillPage);
-                }, "§7消耗背包中的 §e" + d.food() + " §7×1",
-                "§7恢复 §a4 点生命 §7与 §d5 点亲密度",
-                "§8潜行并手持食物右键可快速喂食");
+                }, feedLore);
         }
 
         menu.button(24, new ItemStack(Material.ENDER_PEARL), "§b召回身边", () -> {
@@ -292,14 +298,21 @@ public final class PetMenus implements Listener {
                 "§7每秒恢复 §c" + d.growth().stages().get(progress.level()-1).regeneration() + " ♥",
                 d.combat().enabled() ? "§c战斗协助 §f伤害 " + Text.number(d.combat().damage()) + " §7· §f范围 " + Text.number(d.combat().range()) + " 格"
                         : "§7战斗协助 §8未启用");
-        var lore = new ArrayList<>(d.description());
-        if (!lore.isEmpty()) lore.add("");
-        if (!owned) lore.add("§c尚未解锁");
-        lore.add("§c♥ §f" + (here ? Math.ceil(c.health()) + " / " : "") + progress.maxHealth());
-        lore.add("§d亲密度 §f" + plugin.affinity(p,d.id()) + " / 100");
-        lore.add("§7跟随距离 §f" + d.distance() + " 格");
-        lore.add(d.food().isBlank() ? "§7无需喂食" : "§7手持 §e" + d.food() + " §7右键喂食");
-        menu.button(13, items.icon(d.customIcon(), d.icon(), d.modelData()), (owned ? "§b" : "§7") + plugin.displayName(p,d.id()), null, lore.toArray(String[]::new));
+        var lore = new ArrayList<Component>();
+        for (String line : d.description()) lore.add(PetMenu.legacy(line));
+        if (!lore.isEmpty()) lore.add(Component.empty());
+        if (!owned) lore.add(PetMenu.legacy("§c尚未解锁"));
+        lore.add(PetMenu.legacy("§c♥ §f" + (here ? Math.ceil(c.health()) + " / " : "") + progress.maxHealth()));
+        lore.add(PetMenu.legacy("§d亲密度 §f" + plugin.affinity(p,d.id()) + " / 100"));
+        lore.add(PetMenu.legacy("§7跟随距离 §f" + Text.number(d.distance()) + " 格"));
+        if (d.food().isBlank()) {
+            lore.add(PetMenu.legacy("§7无需喂食"));
+        } else {
+            lore.add(PetMenu.legacy("§7右键伙伴打开面板，使用 ").append(items.displayName(d.food()))
+                    .append(PetMenu.legacy(" §7喂食")));
+        }
+        menu.buttonComponents(13, items.icon(d.customIcon(), d.icon(), d.modelData()),
+                (owned ? "§b" : "§7") + plugin.displayName(p,d.id()), null, lore);
         boolean favorite = plugin.favorite(p,d.id());
         if (owned || favorite)
             menu.button(42, new ItemStack(favorite ? Material.NETHER_STAR : Material.GLOWSTONE_DUST),

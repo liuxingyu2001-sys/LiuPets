@@ -1,5 +1,8 @@
 package cn.liu.pets.integration;
 
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.inventory.ItemStack;
@@ -45,6 +48,37 @@ public final class CraftEngineItems {
         var icon = new ItemStack(fallback);
         if (modelData != null) icon.editMeta(meta -> meta.setCustomModelData(modelData));
         return icon;
+    }
+
+    /**
+     * Resolves a server-side item id without touching its display name or lore.
+     * CraftEngine ids are tried first, then vanilla material names.
+     */
+    public ItemStack resolve(String id) {
+        if (id == null || id.isBlank()) return null;
+        if (build != null) {
+            try {
+                Object def = byId.invoke(null, id);
+                if (def != null && build.invoke(def) instanceof ItemStack item && !item.getType().isAir())
+                    return item.clone();
+            } catch (ReflectiveOperationException | LinkageError ex) {
+                warn(id, ex.toString());
+            }
+        }
+        if (id.contains(":")) return null;
+        Material material = Material.matchMaterial(id);
+        return material != null && material.isItem() && !material.isAir() ? new ItemStack(material) : null;
+    }
+
+    /**
+     * A translatable item name. The client renders it in its own language, so
+     * vanilla food displays as 甜浆果 instead of the raw SWEET_BERRIES key.
+     */
+    public Component displayName(String id) {
+        ItemStack item = resolve(id);
+        if (item != null)
+            return item.displayName().color(NamedTextColor.YELLOW).decoration(TextDecoration.ITALIC, false);
+        return Component.text(id == null ? "" : id, NamedTextColor.YELLOW).decoration(TextDecoration.ITALIC, false);
     }
 
     public boolean matches(String food, ItemStack item) {
