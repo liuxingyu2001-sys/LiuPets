@@ -1,0 +1,546 @@
+package cn.liu.pets.runtime;
+
+import cn.liu.pets.api.LiuPetsAPI;
+import cn.liu.pets.api.PetChangeEvent;
+import static cn.liu.pets.api.PetChangeEvent.Action;
+import cn.liu.pets.config.*;
+import cn.liu.pets.integration.*;
+import cn.liu.pets.model.*;
+import cn.liu.pets.storage.PetDataStore;
+import cn.liu.pets.ui.PetMenus;
+import org.bukkit.*;
+import org.bukkit.command.CommandSender;
+import org.bukkit.entity.*;
+import org.bukkit.inventory.*;
+import org.bukkit.plugin.java.JavaPlugin;
+import java.nio.file.Path;
+import java.util.*;
+import java.util.logging.*;
+
+public final class PetService implements LiuPetsAPI {
+    private final JavaPlugin plugin;
+    private final Logger log;
+    final PetMenus menus;
+    final PetDataStore data;
+    private LevelGate levels;
+    PetPlaceholders placeholders;
+
+    public PetService(JavaPlugin plugin) {
+        this.plugin = plugin;
+        this.log = plugin.getLogger();
+        this.data = new PetDataStore(plugin);
+        this.menus = new PetMenus(this);
+    }
+    static PetInfo info(Definition d) {
+        return new PetInfo(d.id(), d.name(), d.model(), d.mountable(), d.health(),
+                d.skills().keySet().stream().filter(k -> k.startsWith("Signals.")).map(k -> k.substring(8)).toList());
+    }
+
+    ActivePet snapshot(Companion c) {
+        return new ActivePet(c.owner.getUniqueId(), c.mob.getUniqueId(), c.info, c.mob.getHealth(), bond(c.owner,c.pet), c.progress, c.name, c.following, c.riding(), c.fight.engaged());
+    }
+
+    public Optional<Progress> progress(Player player, String id) {
+        return Optional.ofNullable(pets.get(id)).map(d -> data.progress(player, d));
+    }
+
+    public boolean grantExperience(Player player, String id, int amount) {
+        var d = pets.get(id);
+        if (d == null || amount <= 0) return false;
+        var before = data.progress(player, d);
+        if (before.nextThreshold() < 0) return false;
+        data.grantExperience(player, d, before.experience(), amount);
+        var after = data.progress(player, d);
+        var c = active.get(player.getUniqueId());
+        if (c != null && c.pet == d) {
+            c.progress = after;
+            if (after.level() > before.level() && c.mob.isValid()) {
+                double ratio = c.mob.getHealth() / c.mob.getMaxHealth();
+                c.mob.setMaxHealth(after.maxHealth());
+                c.mob.setHealth(Math.min(c.mob.getMaxHealth(), ratio * c.mob.getMaxHealth()));
+                SkillPlan.hearts(c.mob);
+                c.fire("LevelUp");
+            }
+        }
+        if (after.level() > before.level()) {
+            player.sendMessage("§6✦ " + d.name() + " §e成长至 " + after.name() + " §7Lv." + after.level());
+            publish(player,Action.LEVEL_UP,d,null,Integer.toString(after.level()));
+            player.playSound(player.getLocation(), "entity.player.levelup", 0.7f, 1.2f);
+        }
+        return true;
+    }
+
+    public List<PetInfo> catalog() { return pets.values().stream().map(PetService::info).toList(); }
+    public Optional<ActivePet> active(UUID owner) { return Optional.ofNullable(active.get(owner)).map(this::snapshot); }
+    public Optional<ActivePet> fromEntity(UUID id) { return Optional.ofNullable(entities.get(id)).map(this::snapshot); }
+
+    private final Set<UUID> spawning = new HashSet<>();
+    private boolean clearing;
+
+    private void publish(Player owner, Action action, Definition pet, UUID entity, String detail) {
+        Bukkit.getPluginManager().callEvent(new PetChangeEvent(owner, action, pet.id(), entity, detail));
+    }
+
+    public boolean granted(Player player, String id) {
+        var d = pets.get(id);
+        return d != null && data.granted(player,d);
+    }
+
+    public boolean owned(Player player, String id) {
+        var d = pets.get(id);
+        return d != null && (d.allowed(player) || data.granted(player,d));
+    }
+
+    public boolean unlock(Player player, String id) {
+        var d = pets.get(id);
+        if (d == null || data.granted(player,d)) return false;
+        data.setGranted(player,d);
+        player.sendMessage("§6✦ 新伙伴已解锁  §f" + d.name() + "  §7使用 /pets 查看");
+        publish(player,Action.UNLOCK,d,null,"");
+        return true;
+    }
+
+    public boolean lock(Player player, String id) {
+        var d = pets.get(id);
+        if (d == null || !data.granted(player,d)) return false;
+        data.clearGranted(player,d);
+        var current = active.get(player.getUniqueId());
+        if (current != null && current.pet == d && !owned(player,id)) remove(player,"LOCK");
+        publish(player,Action.LOCK,d,null,"");
+        return true;
+    }
+
+    public String requirement(Player player, Definition d) {
+        if (!owned(player, d.id())) return "§7需要权限 §f" + d.permission();
+        if (d.level() == 0) return "§a已解锁";
+        int value = levels.current(player, d.skill());
+        if (value < 0) return "§cmcMMO 等级暂不可用";
+        return (value >= d.level() ? "§a✓ " : "§e需提升 ") + d.skill() + " " + value + " / " + d.level();
+    }
+
+    public boolean available(Player player, String id) {
+        var d = pets.get(id);
+        return d != null && player.hasPermission("liupets.use") && owned(player,id)
+                && levels.allows(player,d.skill(),d.level());
+    }
+
+    public boolean spawn(Player player, String id) {
+        return summon(player, pets.get(id));
+    }
+
+    public String displayName(Player player, String id) {
+        var d = pets.get(id);
+        if (d == null) return "";
+        return data.displayName(player, d);
+    }
+
+    public boolean rename(Player player, String id, String name) {
+        if (name == null || !available(player,id)) return false;
+        var d = pets.get(id);
+        if (!name.isEmpty()) {
+            if (name.isBlank() || name.codePointCount(0, name.length()) > 16
+                    || name.codePoints().anyMatch(ch -> ch == '§' || Character.isISOControl(ch)
+                    || Character.getType(ch) == Character.FORMAT)) return false;
+        }
+        data.rename(player, d, name);
+        var c = active.get(player.getUniqueId());
+        if (c != null && c.pet == d) {
+            c.name = displayName(player,id);
+            c.mob.setCustomName(c.name);
+            if (placeholders != null) placeholders.publish(snapshot(c));
+        }
+        publish(player,Action.RENAME,d,null,displayName(player,id));
+        return true;
+    }
+
+    public boolean follow(Player player, boolean enabled) {
+        var c = active.get(player.getUniqueId());
+        if (c == null || !c.mob.isValid()) return false;
+        if (!enabled) {
+            c.fight.stop(c.mob);
+            c.follow.stop(c.mob);
+        }
+        c.following = enabled;
+        if (placeholders != null) placeholders.publish(snapshot(c));
+        return true;
+    }
+
+    public boolean recall(Player player) {
+        var c = active.get(player.getUniqueId());
+        if (c == null || c.riding() || player.isDead() || !c.mob.isValid() || tick < c.nextRecall) return false;
+        c.fight.stop(c.mob);
+        c.follow.stop(c.mob);
+        if (!c.mob.teleport(player.getLocation())) return false;
+        c.nextRecall = tick + 40;
+        return follow(player,true);
+    }
+
+    public boolean mount(Player player) {
+        var c = active.get(player.getUniqueId());
+        if (c == null || !c.pet.mountable() || !available(player,c.pet.id()) || !c.mob.isValid()
+                || player.isDead() || player.isInsideVehicle() || player.getWorld() != c.mob.getWorld()
+                || player.getLocation().distanceSquared(c.mob.getLocation()) > 25
+                || !c.mob.getLocation().getBlock().isPassable()
+                || !c.mob.getLocation().add(0,1,0).getBlock().isPassable()) return false;
+        if (!c.pet.mountPermission().isBlank() && !player.hasPermission(c.pet.mountPermission())) return false;
+        c.mob.getPathfinder().stopPathfinding();
+        if (!c.model.mount(player)) return false;
+        c.fight.stop(c.mob);
+        c.follow.stop(c.mob);
+        return true;
+    }
+
+    public boolean dismount(Player player) {
+        var c = active.get(player.getUniqueId());
+        return c != null && c.model.dismount(player);
+    }
+
+    public boolean revoke(Player player) {
+        if (!active.containsKey(player.getUniqueId())) return false;
+        remove(player,"REVOKE");
+        return true;
+    }
+
+    public boolean cast(Player player, String signal) {
+        var c = active.get(player.getUniqueId());
+        if (c == null || tick < c.nextCast || c.casting || !c.plan.enabled("Signals." + signal)
+                || !available(player,c.pet.id())) return false;
+        c.nextCast = tick + 20;
+        c.fire("Signals." + signal);
+        publish(player,Action.SKILL,c.pet,null,signal);
+        return true;
+    }
+
+    public int affinity(Player player, String id) {
+        return pets.containsKey(id) ? bond(player,pets.get(id)) : 0;
+    }
+
+    public boolean setAffinity(Player player, String id, int value) {
+        if (!pets.containsKey(id) || value < 0 || value > 100) return false;
+        data.setBond(player, pets.get(id), value);
+        var c = active.get(player.getUniqueId());
+        if (placeholders != null && c != null && c.pet == pets.get(id)) placeholders.publish(snapshot(c));
+        return true;
+    }
+
+    public boolean favorite(Player player, String id) {
+        var d = pets.get(id);
+        return d != null && data.favorite(player, d);
+    }
+
+    public boolean setFavorite(Player player, String id, boolean enabled) {
+        var d = pets.get(id);
+        if (d == null || (enabled && !owned(player,id)) || favorite(player,id) == enabled) return false;
+        data.setFavorite(player, d, enabled);
+        publish(player,Action.FAVORITE,d,null,Boolean.toString(enabled));
+        return true;
+    }
+
+    public boolean openDetails(Player player, String id) {
+        var d = pets.get(id);
+        if (d == null || !player.hasPermission("liupets.use")) return false;
+        menus.showDetails(player, d);
+        return true;
+    }
+
+    public void openMenu(Player player) {
+        if (player.hasPermission("liupets.use")) menus.open(player,0);
+    }
+
+    public void openFavorites(Player player) {
+        if (player.hasPermission("liupets.use")) menus.favorites(player);
+    }
+
+    public Set<String> petIds() {
+        return Collections.unmodifiableSet(pets.keySet());
+    }
+
+
+    private Map<String,Definition> pets = Map.of();
+    final Map<UUID,Companion> active = new HashMap<>();
+    final Map<UUID,Companion> entities = new HashMap<>();
+    Map<String,SkillPlan> plans = Map.of();
+    CraftEngineItems items;
+    private List<Companion> roster = List.of();
+    private boolean rosterChanged;
+    long tick;
+
+    public void start() {
+        applyCatalog(PetCatalog.read(petsFolder()), null, false);
+        if (Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
+            var expansion = new PetPlaceholders();
+            if (expansion.register()) placeholders = expansion;
+        }
+        Bukkit.getScheduler().runTaskTimer(plugin, () -> {
+            tick++;
+            if (rosterChanged) {
+                roster = List.copyOf(active.values());
+                rosterChanged = false;
+            }
+            for (var c : roster) {
+                if (active.get(c.owner.getUniqueId()) == c) c.update();
+            }
+        }, 1, 1);
+    }
+
+    public PetMenus menus() {
+        return menus;
+    }
+
+    public org.bukkit.plugin.Plugin plugin() {
+        return plugin;
+    }
+
+    private boolean reading;
+
+
+    private Path petsFolder() {
+        return plugin.getDataFolder().toPath().resolve("Pets");
+    }
+
+    public void reloadConfig(CommandSender sender, boolean validate) {
+        if (reading) {
+            sender.sendMessage("§e正在读取宠物配置，请稍候");
+            return;
+        }
+        reading = true;
+        Path folder = petsFolder();
+        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            PetCatalog result;
+            try {
+                result = PetCatalog.read(folder);
+            } catch (RuntimeException e) {
+                result = new PetCatalog(Map.of(), List.of("加载失败 " + e.getMessage()));
+            }
+            PetCatalog catalog = result;
+            if (!plugin.isEnabled()) return;
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                try {
+                    applyCatalog(catalog, sender, validate);
+                } finally {
+                    reading = false;
+                }
+            });
+        });
+    }
+
+    private void applyCatalog(PetCatalog catalog, CommandSender sender, boolean validate) {
+        var loaded = catalog.resolve();
+        if (!catalog.issues().isEmpty()) {
+            catalog.issues().forEach(issue -> log.warning(issue));
+            if (sender != null) {
+                sender.sendMessage("§c发现 " + catalog.issues().size() + " 处配置问题，保留当前宠物。详见控制台");
+                catalog.issues().stream().limit(5).forEach(issue -> sender.sendMessage("§e" + issue));
+            }
+            return;
+        }
+        if (validate) {
+            sender.sendMessage("§a已检查 " + loaded.size() + " 份宠物配置，格式正确");
+            return;
+        }
+        if (pets.equals(loaded)) {
+            loaded = pets;
+        } else {
+            // Keep the same definition objects for running companions and their timers.
+            var merged = new TreeMap<String,Definition>(String.CASE_INSENSITIVE_ORDER);
+            loaded.forEach((id, next) -> {
+                var previous = pets.get(id);
+                merged.put(id, next.equals(previous) ? previous : next);
+            });
+            clearing = true;
+            try {
+                for (var c : List.copyOf(active.values())) {
+                    if (merged.get(c.pet.id()) != c.pet) remove(c.owner,"CONFIG_CHANGED");
+                }
+            } finally {
+                clearing = false;
+            }
+            loaded = Collections.unmodifiableMap(merged);
+        }
+        var mythic = new MythicSkills(log);
+        Map<String,SkillPlan> compiled = new HashMap<>();
+        loaded.forEach((id,d) -> compiled.put(id,new SkillPlan(d,mythic,log)));
+        plans = Map.copyOf(compiled);
+        for (var c : active.values()) c.plan = plans.get(c.pet.id());
+        levels = new LevelGate(log);
+        items = new CraftEngineItems(log);
+        pets = loaded;
+        menus.refresh(pets, items);
+
+        log.info("已加载 " + pets.size() + " 只宠物");
+        if (sender != null) sender.sendMessage("§a已重载 " + pets.size() + " 只宠物");
+    }
+
+    public void shutdown() {
+        clearPets();
+        roster = List.of();
+        if (placeholders != null) {
+            placeholders.unregister();
+            placeholders = null;
+        }
+    }
+
+    private void clearPets() {
+        clearing = true;
+        try {
+            for (var c : List.copyOf(active.values())) remove(c.owner, "CLEAR");
+        } finally {
+            clearing = false;
+        }
+    }
+
+    void remove(Player p, String reason) {
+        var c = active.remove(p.getUniqueId());
+        if (c == null) return;
+        rosterChanged = true;
+        entities.remove(c.mob.getUniqueId());
+        if (placeholders != null) placeholders.forget(p.getUniqueId());
+        if ("REVOKE".equals(reason)) c.fire("Despawn");
+        c.fight.stop(c.mob);
+        try { c.model.close(); }
+        catch (RuntimeException | LinkageError e) { log.warning(e.toString()); }
+        finally { if (!c.mob.isDead()) c.mob.remove(); }
+        publish(p,Action.REMOVE,c.pet,c.mob.getUniqueId(),reason);
+    }
+
+    private boolean summon(Player p, Definition d) {
+        if (clearing || !plugin.isEnabled() || !p.isOnline() || !spawning.add(p.getUniqueId())) return false;
+        try {
+            return createCompanion(p,d);
+        } finally {
+            spawning.remove(p.getUniqueId());
+        }
+    }
+
+    private boolean createCompanion(Player p, Definition d) {
+        if (d == null || !available(p,d.id())) {
+            p.sendMessage(d != null && owned(p,d.id()) && d.level() > 0 && p.hasPermission("liupets.use") ? requirement(p,d) : "§c宠物不存在或尚未解锁");
+            return false; }
+        long left = respawnAt(p,d) - System.currentTimeMillis();
+        if (left > 0) {
+            p.sendMessage("§e伙伴休息中，还需 " + ((left + 999) / 1000) + " 秒");
+            return false;
+        }
+        double hp = data.progress(p, d).maxHealth();
+        Mob mob = null;
+        try {
+            mob = p.getWorld().spawn(p.getLocation(), d.type(), m -> {
+                m.setPersistent(false);
+                m.setRemoveWhenFarAway(false);
+                m.setCanPickupItems(false);
+                m.setInvulnerable(d.invulnerable());
+                m.setMaxHealth(hp);
+                m.setHealth(hp);
+                m.setCustomName(displayName(p,d.id()));
+                m.setCustomNameVisible(true);
+                var speed = Registry.ATTRIBUTE.get(NamespacedKey.minecraft("movement_speed"));
+                if (speed == null) speed = Registry.ATTRIBUTE.get(NamespacedKey.minecraft("generic.movement_speed"));
+                if (speed != null && m.getAttribute(speed) != null) m.getAttribute(speed).setBaseValue(d.speed());
+                Bukkit.getMobGoals().removeAllGoals(m);
+            });
+            if (!mob.isValid()) throw new IllegalStateException("生成被取消");
+            var c = new Companion(this, p, d, mob);
+            if (!d.model().isBlank()) {
+                if (!Bukkit.getPluginManager().isPluginEnabled("ModelEngine"))
+                    throw new IllegalStateException("模型需要 ModelEngine");
+                c.model = ModelEngineModel.attach(mob, d.model(), d.mountType(), d.mountable());
+            }
+            remove(p, "REPLACED");
+            if (pets.get(d.id()) != d || !available(p,d.id()) || !p.isOnline()) {
+                c.model.close();
+                mob.remove();
+                return false;
+            }
+            rosterChanged = true;
+            active.put(p.getUniqueId(), c);
+            entities.put(mob.getUniqueId(), c);
+            if (placeholders != null) placeholders.publish(snapshot(c));
+            publish(p,Action.SPAWN,d,mob.getUniqueId(),"");
+            if (active.get(p.getUniqueId()) != c) return false;
+            c.fire("Spawn");
+            p.sendMessage("§a已召唤 " + c.name);
+            return true;
+        } catch (RuntimeException | LinkageError e) {
+            if (mob != null) mob.remove();
+            log.log(Level.WARNING, d.id() + " 召唤失败", e);
+            p.sendMessage("§c召唤失败，请检查实体和模型配置");
+            return false;
+        }
+    }
+
+    private int bond(Player p, Definition d) {
+        return data.bond(p, d);
+    }
+
+    public long respawnAt(Player p, Definition pet) {
+        return data.respawnAt(p, pet);
+    }
+
+    /** Feeds the active companion from any matching food stack in the player's inventory. */
+    public boolean feed(Player player) {
+        var c = active.get(player.getUniqueId());
+        if (c == null || !c.mob.isValid() || !available(player, c.pet.id())) return false;
+        if (c.pet.food().isBlank()) {
+            player.sendMessage("§7这只伙伴不需要喂食");
+            return false;
+        }
+        int level = bond(player, c.pet);
+        if (level == 100 && c.mob.getHealth() >= c.mob.getMaxHealth()) {
+            player.sendMessage("§a伙伴已经吃饱了");
+            return false;
+        }
+        var inventory = player.getInventory();
+        int foodSlot = findFoodSlot(inventory, c.pet.food());
+        if (foodSlot < 0) {
+            player.sendMessage("§7背包里没有 §f" + c.pet.food() + " §7，无法喂食");
+            return false;
+        }
+        if (player.getGameMode() != GameMode.CREATIVE) {
+            var stack = inventory.getItem(foodSlot);
+            if (stack == null) return false;
+            stack.subtract(1);
+            var remainder = stack.getAmount() > 0 ? stack : null;
+            if (foodSlot == 40) inventory.setItemInOffHand(remainder);
+            else inventory.setItem(foodSlot, remainder);
+        }
+        level = Math.min(100, level + 5);
+        setAffinity(player, c.pet.id(), level);
+        c.mob.setHealth(Math.min(c.mob.getMaxHealth(), c.mob.getHealth() + 4));
+        SkillPlan.hearts(c.mob);
+        publish(player, Action.FEED, c.pet, null, Integer.toString(level));
+        grantExperience(player, c.pet.id(), c.pet.growth().feedXp());
+        player.sendMessage("§d♥ 亲密度 " + level + " / 100  §7· §a生命已恢复");
+        return true;
+    }
+
+    private int findFoodSlot(PlayerInventory inventory, String food) {
+        int held = inventory.getHeldItemSlot();
+        if (items.matches(food, inventory.getItem(held))) return held;
+        for (int slot = 0; slot < 36; slot++) {
+            if (items.matches(food, inventory.getItem(slot))) return slot;
+        }
+        if (items.matches(food, inventory.getItemInOffHand())) return 40;
+        return -1;
+    }
+
+    Entity combatant(Entity damager) {
+        if (damager instanceof Projectile projectile && projectile.getShooter() instanceof Entity shooter)
+            return shooter;
+        return damager;
+    }
+
+    boolean validEnemy(Entity candidate, Player owner) {
+        return candidate instanceof Enemy enemy && enemy.isValid() && !enemy.isDead()
+                && !enemy.isInvulnerable() && enemy.getWorld() == owner.getWorld()
+                && !entities.containsKey(enemy.getUniqueId());
+    }
+
+    void engage(Companion c, Entity candidate) {
+        if (c == null || !c.pet.combat().enabled() || !c.following || c.riding() || !c.mob.isValid()
+                || !validEnemy(candidate, c.owner)) return;
+        var enemy = (LivingEntity) candidate;
+        double range = c.pet.combat().range();
+        if (enemy.getLocation().distanceSquared(c.owner.getLocation()) > range * range) return;
+        c.fight.focus(enemy, tick);
+    }
+}

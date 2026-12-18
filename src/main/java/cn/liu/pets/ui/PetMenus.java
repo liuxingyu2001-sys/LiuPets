@@ -1,5 +1,10 @@
-package cn.liu.pets;
+package cn.liu.pets.ui;
 
+import cn.liu.pets.api.LiuPetsAPI;
+import cn.liu.pets.config.Definition;
+import cn.liu.pets.integration.CraftEngineItems;
+import cn.liu.pets.runtime.PetService;
+import cn.liu.pets.util.Text;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
@@ -7,19 +12,17 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
-import org.bukkit.inventory.Inventory;
-import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import java.util.*;
 
-final class PetMenus implements Listener {
-    private final LiuPets plugin;
+public final class PetMenus implements Listener {
+    private final PetService plugin;
     private Map<String,Definition> pets = Map.of();
-    private PetItems items;
+    private CraftEngineItems items;
 
-    PetMenus(LiuPets plugin) { this.plugin = plugin; }
+    public PetMenus(PetService plugin) { this.plugin = plugin; }
 
-    void refresh(Map<String,Definition> pets, PetItems items) {
+    public void refresh(Map<String,Definition> pets, CraftEngineItems items) {
         this.pets = pets;
         this.items = items;
     }
@@ -45,39 +48,13 @@ final class PetMenus implements Listener {
         }
     }
 
-    private final class Menu implements InventoryHolder {
-        final Map<String,Definition> catalog = pets;
-        final Inventory inv;
-        final Map<Integer,Runnable> actions = new HashMap<>();
+    public void open(Player p, int page) { open(p, page, Filter.ALL); }
 
-        Menu(String title) {
-            inv = Bukkit.createInventory(this, 54, title);
-            for (int i = 0; i < 54; i++) {
-                if (i < 9 || i >= 45 || i % 9 == 0 || i % 9 == 8)
-                    button(i, new ItemStack(i % 9 == 0 || i % 9 == 8
-                            ? Material.CYAN_STAINED_GLASS_PANE : Material.GRAY_STAINED_GLASS_PANE), " ", null);
-            }
-        }
+    public void favorites(Player p) { open(p, 0, Filter.FAVORITES); }
 
-        public Inventory getInventory() { return inv; }
+    public void showDetails(Player player, Definition pet) { details(player, pet, 0, 0, Filter.ALL); }
 
-        void button(int slot, ItemStack item, String title, Runnable action, String... lore) {
-            item.editMeta(meta -> {
-                meta.setDisplayName(title);
-                meta.setLore(Arrays.asList(lore));
-            });
-            inv.setItem(slot, item);
-            if (action != null) actions.put(slot, action);
-        }
-    }
-
-    void open(Player p, int page) { open(p, page, Filter.ALL); }
-
-    void favorites(Player p) { open(p, 0, Filter.FAVORITES); }
-
-    void showDetails(Player player, Definition pet) { details(player, pet, 0, 0, Filter.ALL); }
-
-    void companion(Player p, String petId, int skillsPage) {
+    public void companion(Player p, String petId, int skillsPage) {
         var c = plugin.active(p.getUniqueId()).orElse(null);
         var d = pets.get(petId);
         if (c == null || d == null || !c.pet().id().equals(petId)) {
@@ -87,11 +64,11 @@ final class PetMenus implements Listener {
         var signals = d.skills().keySet().stream().filter(k -> k.startsWith("Signals.")).toList();
         int pages = Math.max(1, (signals.size() + 6) / 7);
         int skillPage = Math.min(Math.max(0, skillsPage), pages - 1);
-        var menu = new Menu("§3§l伙伴交互  §8·  §b" + c.displayName());
+        var menu = new PetMenu("§3§l伙伴交互  §8·  §b" + c.displayName(), pets);
         var progress = c.progress();
         int filled = progress.nextThreshold() < 0 ? 10 : (int) (10L * (progress.experience() - progress.threshold())
                 / (progress.nextThreshold() - progress.threshold()));
-        String meter = "§a" + "▰".repeat(filled) + "§8" + "▰".repeat(10 - filled);
+        String meter = Text.progressBar(filled, 10);
         String state = c.riding() ? "§b骑乘中" : c.fighting() ? "§c战斗中" : c.following() ? "§a正在跟随" : "§e原地待命";
 
         menu.button(11, new ItemStack(Material.EXPERIENCE_BOTTLE), "§eLv." + progress.level() + "  " + progress.name(), null,
@@ -108,11 +85,11 @@ final class PetMenus implements Listener {
         petLore.add("§7外观 §f" + (d.model().isBlank() ? "原版外观" : d.model()));
         petLore.add("");
         petLore.add("§7右键伙伴可随时打开这个面板");
-        menu.button(13, items.icon(d), "§b" + c.displayName(), null, petLore.toArray(String[]::new));
+        menu.button(13, items.icon(d.customIcon(), d.icon(), d.modelData()), "§b" + c.displayName(), null, petLore.toArray(String[]::new));
 
         menu.button(15, new ItemStack(Material.CLOCK), "§b当前状态", null,
                 state,
-                d.combat().enabled() ? "§c战斗协助 §f伤害 " + d.combat().damage() + " §7· §f范围 " + d.combat().range() + " 格"
+                d.combat().enabled() ? "§c战斗协助 §f伤害 " + Text.number(d.combat().damage()) + " §7· §f范围 " + Text.number(d.combat().range()) + " 格"
                         : "§7战斗协助 §8未启用",
                 "§7待在主人身边时会持续跟随");
 
@@ -217,7 +194,7 @@ final class PetMenus implements Listener {
                 .toList();
         int pages = Math.max(1, (list.size() + 27) / 28);
         int index = Math.min(page, pages - 1);
-        var menu = new Menu("§3§l" + filter.title + "  §8·  " + (index + 1) + " / " + pages);
+        var menu = new PetMenu("§3§l" + filter.title + "  §8·  " + (index + 1) + " / " + pages, pets);
         var current = plugin.active(p.getUniqueId()).orElse(null);
         int ownedCount = (int) list.stream().filter(d -> plugin.owned(p,d.id())).count();
         for (var tab : Filter.values()) {
@@ -260,8 +237,8 @@ final class PetMenus implements Listener {
             boolean favorite = plugin.favorite(p,d.id());
             boolean here = current != null && current.pet().id().equals(d.id());
             int slot = 10 + (i / 7) * 9 + i % 7;
-            var progress = d.growth().read(p);
-            var icon = items.icon(d);
+            var progress = plugin.progress(p, d.id()).orElseThrow();
+            var icon = items.icon(d.customIcon(), d.icon(), d.modelData());
             if (here) icon.editMeta(m -> m.setEnchantmentGlintOverride(true));
             var lore = new ArrayList<String>();
             lore.add(here ? (current.fighting() ? "§c战斗中" : current.riding() ? "§b骑乘中"
@@ -294,15 +271,15 @@ final class PetMenus implements Listener {
     }
 
     private void details(Player p, Definition d, int page, int skillsPage, Filter filter) {
-        var menu = new Menu("§3§l伙伴详情  §8·  " + plugin.displayName(p,d.id()));
+        var menu = new PetMenu("§3§l伙伴详情  §8·  " + plugin.displayName(p,d.id()), pets);
         var c = plugin.active(p.getUniqueId()).orElse(null);
         boolean here = c != null && c.pet().id().equals(d.id());
         boolean owned = plugin.owned(p,d.id());
-        var progress = d.growth().read(p);
+        var progress = plugin.progress(p, d.id()).orElseThrow();
         long wait = Math.max(0, (plugin.respawnAt(p,d) - System.currentTimeMillis() + 999) / 1000);
         int filled = progress.nextThreshold() < 0 ? 10 : (int) (10L * (progress.experience() - progress.threshold())
                 / (progress.nextThreshold() - progress.threshold()));
-        String meter = "§a" + "▰".repeat(filled) + "§8" + "▰".repeat(10-filled);
+        String meter = Text.progressBar(filled, 10);
         String status = !owned ? "§c尚未解锁"
                 : here ? (c.fighting() ? "§c正在战斗" : c.riding() ? "§b骑乘中" : c.following() ? "§a正在跟随" : "§e原地待命")
                 : wait > 0 ? "§e休息中 · " + wait + " 秒" : "§7等待召唤";
@@ -313,7 +290,7 @@ final class PetMenus implements Listener {
                 status,
                 plugin.requirement(p,d),
                 "§7每秒恢复 §c" + d.growth().stages().get(progress.level()-1).regeneration() + " ♥",
-                d.combat().enabled() ? "§c战斗协助 §f伤害 " + d.combat().damage() + " §7· §f范围 " + d.combat().range() + " 格"
+                d.combat().enabled() ? "§c战斗协助 §f伤害 " + Text.number(d.combat().damage()) + " §7· §f范围 " + Text.number(d.combat().range()) + " 格"
                         : "§7战斗协助 §8未启用");
         var lore = new ArrayList<>(d.description());
         if (!lore.isEmpty()) lore.add("");
@@ -322,7 +299,7 @@ final class PetMenus implements Listener {
         lore.add("§d亲密度 §f" + plugin.affinity(p,d.id()) + " / 100");
         lore.add("§7跟随距离 §f" + d.distance() + " 格");
         lore.add(d.food().isBlank() ? "§7无需喂食" : "§7手持 §e" + d.food() + " §7右键喂食");
-        menu.button(13, items.icon(d), (owned ? "§b" : "§7") + plugin.displayName(p,d.id()), null, lore.toArray(String[]::new));
+        menu.button(13, items.icon(d.customIcon(), d.icon(), d.modelData()), (owned ? "§b" : "§7") + plugin.displayName(p,d.id()), null, lore.toArray(String[]::new));
         boolean favorite = plugin.favorite(p,d.id());
         if (owned || favorite)
             menu.button(42, new ItemStack(favorite ? Material.NETHER_STAR : Material.GLOWSTONE_DUST),
@@ -379,7 +356,7 @@ final class PetMenus implements Listener {
     }
 
     @EventHandler public void click(InventoryClickEvent e) {
-        if (!(e.getInventory().getHolder() instanceof Menu menu)) return;
+        if (!(e.getInventory().getHolder() instanceof PetMenu menu)) return;
         e.setCancelled(true);
         int slot = e.getRawSlot();
         if (slot < 0 || slot >= 54 || !(e.isLeftClick() || e.isRightClick())) return;
@@ -387,7 +364,7 @@ final class PetMenus implements Listener {
         if (action == null) return;
         Player p = (Player) e.getWhoClicked();
         var snapshot = menu.catalog;
-        Bukkit.getScheduler().runTask(plugin, () -> {
+        Bukkit.getScheduler().runTask(plugin.plugin(), () -> {
             if (!p.isOnline() || p.getOpenInventory().getTopInventory().getHolder() != menu) return;
             if (!p.hasPermission("liupets.use")) { p.closeInventory(); return; }
             if (snapshot != pets) open(p,0);
@@ -396,7 +373,7 @@ final class PetMenus implements Listener {
     }
 
     @EventHandler public void drag(InventoryDragEvent e) {
-        if (e.getInventory().getHolder() instanceof Menu) e.setCancelled(true);
+        if (e.getInventory().getHolder() instanceof PetMenu) e.setCancelled(true);
     }
 
 }

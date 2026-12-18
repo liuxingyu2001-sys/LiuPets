@@ -1,4 +1,4 @@
-package cn.liu.pets;
+package cn.liu.pets.integration;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -8,12 +8,12 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.logging.Logger;
 
-final class PetItems {
+public final class CraftEngineItems {
     private final Logger log;
     private final Set<String> warnings = new HashSet<>();
     private Method byId, build, read;
 
-    PetItems(Logger log) {
+    public CraftEngineItems(Logger log) {
         this.log = log;
         var plugin = Bukkit.getPluginManager().getPlugin("CraftEngine");
         if (plugin == null || !plugin.isEnabled()) return;
@@ -28,8 +28,8 @@ final class PetItems {
         }
     }
 
-    ItemStack icon(Definition pet) {
-        String id = pet.customIcon();
+    public ItemStack icon(String customIcon, Material fallback, Integer modelData) {
+        String id = customIcon;
         if (!id.isBlank()) {
             try {
                 if (build != null) {
@@ -37,17 +37,17 @@ final class PetItems {
                     if (def != null && build.invoke(def) instanceof ItemStack item && !item.getType().isAir())
                         return item.clone();
                 }
-                warn(id, "未找到图标，改用 " + pet.icon());
+                warn(id, "未找到图标，改用 " + fallback);
             } catch (ReflectiveOperationException | LinkageError ex) {
                 warn(id, ex.toString());
             }
         }
-        var icon = new ItemStack(pet.icon());
-        if (pet.modelData() != null) icon.editMeta(meta -> meta.setCustomModelData(pet.modelData()));
+        var icon = new ItemStack(fallback);
+        if (modelData != null) icon.editMeta(meta -> meta.setCustomModelData(modelData));
         return icon;
     }
 
-    boolean matches(String food, ItemStack item) {
+    public boolean matches(String food, ItemStack item) {
         if (food.isBlank() || item == null || item.getType().isAir()) return false;
         try {
             Object key = read == null ? null : read.invoke(null, item);

@@ -1,4 +1,4 @@
-package cn.liu.pets;
+package cn.liu.pets.api;
 
 import org.bukkit.entity.Player;
 import org.bukkit.event.HandlerList;
@@ -16,7 +16,7 @@ public final class PetChangeEvent extends PlayerEvent {
     private final UUID entityId;
     private final String detail;
 
-    PetChangeEvent(Player player, Action action, String petId, UUID entityId, String detail) {
+    public PetChangeEvent(Player player, Action action, String petId, UUID entityId, String detail) {
         super(player);
         this.action = action;
         this.petId = petId;

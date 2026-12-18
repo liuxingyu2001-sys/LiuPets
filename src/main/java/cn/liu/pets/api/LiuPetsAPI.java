@@ -1,4 +1,4 @@
-package cn.liu.pets;
+package cn.liu.pets.api;
 
 import org.bukkit.entity.Player;
 import java.util.*;

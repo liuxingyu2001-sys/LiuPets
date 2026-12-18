@@ -1,15 +1,17 @@
-package cn.liu.pets;
+package cn.liu.pets.integration;
 
+import cn.liu.pets.api.LiuPetsAPI;
 import me.clip.placeholderapi.expansion.PlaceholderExpansion;
 import org.bukkit.OfflinePlayer;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
-final class PetPlaceholders extends PlaceholderExpansion {
+public final class PetPlaceholders extends PlaceholderExpansion {
     private final Map<UUID, LiuPetsAPI.ActivePet> snapshots = new ConcurrentHashMap<>();
 
-    void publish(LiuPetsAPI.ActivePet pet) { snapshots.put(pet.owner(), pet); }
-    void forget(UUID id) { snapshots.remove(id); }
+    public PetPlaceholders() {}
+    public void publish(LiuPetsAPI.ActivePet pet) { snapshots.put(pet.owner(), pet); }
+    public void forget(UUID id) { snapshots.remove(id); }
     public String getIdentifier() { return "liupets"; }
     public String getAuthor() { return "LiuPets"; }
     public String getVersion() { return "1.0"; }

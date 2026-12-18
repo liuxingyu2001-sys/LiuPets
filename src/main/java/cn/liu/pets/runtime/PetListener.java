@@ -1,0 +1,92 @@
+package cn.liu.pets.runtime;
+
+import org.bukkit.entity.Enemy;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.EntityDeathEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.inventory.EquipmentSlot;
+
+/** Thin Bukkit event adapter; gameplay and state remain in {@link PetService}. */
+public final class PetListener implements Listener {
+    private final PetService service;
+
+    public PetListener(PetService service) {
+        this.service = service;
+    }
+
+    @EventHandler
+    public void quit(PlayerQuitEvent event) {
+        service.remove(event.getPlayer(), "QUIT");
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void reward(EntityDeathEvent event) {
+        if (!(event.getEntity() instanceof Enemy) || service.entities.containsKey(event.getEntity().getUniqueId())) return;
+        Companion c = null;
+        var causing = event.getDamageSource().getCausingEntity();
+        if (causing != null) c = service.entities.get(causing.getUniqueId());
+        if (c == null) {
+            var killer = event.getEntity().getKiller();
+            if (killer != null) c = service.active.get(killer.getUniqueId());
+        }
+        if (c == null || !c.mob.isValid() || c.mob.getWorld() != c.owner.getWorld()
+                || c.mob.getLocation().distanceSquared(c.owner.getLocation()) > 1024) return;
+        service.grantExperience(c.owner, c.pet.id(), c.pet.growth().killXp());
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void death(EntityDeathEvent event) {
+        var c = service.entities.get(event.getEntity().getUniqueId());
+        if (c == null) return;
+        int delay = c.pet.growth().stages().get(c.progress.level() - 1).respawnSeconds();
+        if (delay > 0) {
+            service.data.setRespawnAt(c.owner, c.pet, System.currentTimeMillis() + delay * 1000L);
+            c.owner.sendMessage("§e" + c.pet.name() + " 需要休息 " + delay + " 秒");
+        }
+        event.getDrops().clear();
+        event.setDroppedExp(0);
+        service.remove(c.owner, "DEATH");
+    }
+
+    @EventHandler
+    public void interact(PlayerInteractEntityEvent event) {
+        var c = service.entities.get(event.getRightClicked().getUniqueId());
+        if (c == null) return;
+        event.setCancelled(true);
+        if (event.getHand() != EquipmentSlot.HAND || c.owner != event.getPlayer() || service.tick < c.nextInteract) return;
+        c.nextInteract = service.tick + 5;
+        var hand = c.owner.getInventory().getItemInMainHand();
+        if (c.owner.isSneaking() && service.items.matches(c.pet.food(), hand)) {
+            service.feed(c.owner);
+            return;
+        }
+        c.fire("Interact");
+        if (service.active.get(c.owner.getUniqueId()) == c) service.menus.companion(c.owner, c.pet.id(), 0);
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void damage(EntityDamageEvent event) {
+        var victimPet = service.entities.get(event.getEntity().getUniqueId());
+        if (victimPet != null) victimPet.fire("Damaged");
+        if (!(event instanceof EntityDamageByEntityEvent hit)) return;
+        var source = service.combatant(hit.getDamager());
+        if (victimPet != null && victimPet.pet.combat().defend()) service.engage(victimPet, source);
+        if (event.getEntity() instanceof Player owner) {
+            var c = service.active.get(owner.getUniqueId());
+            if (c != null && c.pet.combat().defend()) service.engage(c, source);
+        }
+        if (source instanceof Player player) {
+            var attacker = service.active.get(player.getUniqueId());
+            if (attacker != null && attacker != victimPet && victimPet == null) {
+                service.engage(attacker, event.getEntity());
+                attacker.fire("Attack");
+            }
+        }
+    }
+}

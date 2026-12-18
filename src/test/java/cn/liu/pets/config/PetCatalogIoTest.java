@@ -1,4 +1,4 @@
-package cn.liu.pets;
+package cn.liu.pets.config;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

@@ -1,5 +1,6 @@
-package cn.liu.pets;
+package cn.liu.pets.runtime;
 
+import cn.liu.pets.config.Definition;
 import org.bukkit.Location;
 import org.bukkit.Particle;
 import org.bukkit.entity.Mob;

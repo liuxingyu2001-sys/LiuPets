@@ -1,5 +1,7 @@
-package cn.liu.pets;
+package cn.liu.pets.runtime;
 
+import cn.liu.pets.config.Definition;
+import cn.liu.pets.integration.MythicSkills;
 import org.bukkit.Particle;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;

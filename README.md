@@ -2,6 +2,50 @@
 
 独立的 Paper 宠物插件，使用 Java 21 和 Paper 1.21 API。运行 mvn clean package 构建。模型接口由 ModelEngine R4 提供，MythicMobs 通过可选的运行时接口调用。仅使用原版实体及内置动作时，两者均可省略。
 
+## 项目架构
+
+入口只负责组装组件，功能按职责分层，新增模型后端、联动、命令或玩法时不需要再改一个巨型主类。
+
+```text
+cn.liu.pets
+├─ LiuPets.java                 插件启动：装配服务、命令、监听器和对外 API
+├─ api/                         稳定对外接口
+│  ├─ LiuPetsAPI.java           ServicesManager 获取的服务接口与只读快照
+│  └─ PetChangeEvent.java       变更事件
+├─ command/                     Bukkit 指令层
+│  ├─ PetCommand.java           玩家/管理员指令与中文帮助、补全
+│  └─ RewardCommand.java        发放、回收、经验与检查
+├─ config/                     纯配置模型
+│  ├─ Definition.java           单只伙伴的完整定义
+│  ├─ Combat.java               协战配置
+│  ├─ Growth.java               等级阶段与奖励
+│  └─ PetCatalog.java          异步读取 YAML 与冲突检查
+├─ runtime/                     核心运行时
+│  ├─ PetService.java           伙伴生命周期与 LiuPetsAPI 实现
+│  ├─ Companion.java            单个已召唤伙伴的状态
+│  ├─ FollowKeeper.java         跟随、奔跑追赶与卡住传送兜底
+│  ├─ CompanionCombat.java      事件驱动的协战目标控制器
+│  ├─ SkillPlan.java            技能与定时器编译执行
+│  └─ PetListener.java          Bukkit 事件适配层
+├─ ui/                          中文图形界面
+│  ├─ PetMenus.java             图鉴、详情页、右键伙伴交互面板
+│  └─ PetMenu.java              菜单容器、按钮与槽位动作
+├─ model/                       模型抽象
+│  ├─ PetModel.java             渲染/骑乘接口
+│  └─ ModelEngineModel.java     ModelEngine R4 实现
+├─ integration/                 可选联动适配
+│  ├─ MythicSkills.java         MythicMobs 技能调用
+│  ├─ LevelGate.java            mcMMO 等级门槛
+│  ├─ CraftEngineItems.java     CraftEngine 物品与图标
+│  └─ PetPlaceholders.java      PlaceholderAPI 扩展
+├─ storage/
+│  └─ PetDataStore.java         所有玩家 PDC 数据的唯一读写入口
+└─ util/
+   └─ Text.java                 中文进度条与数字格式化
+```
+
+数据流保持单向：`command/ui/listener → PetService → config、storage、model、integration`。屏幕渲染和实体操作都在主线程；只有 YAML 文件遍历读取走异步。
+
 ## 第一只宠物
 
 请在单独的测试服加载。新旧插件同名，不能共存，也不要让新版直接读取旧版数据目录。首次加载生成 plugins/LiuPets/Pets/fox.yml。复制该文件并改 Id 即可新增宠物，子目录也会读取。每位玩家同时召唤一只，下线或该宠物定义被修改或删除时收回。检查配置、加载失败或定义未改变时保留当前伙伴。右键自己的伙伴会打开专属交互面板。
@@ -173,9 +217,11 @@ Levels:
 
 ## Bukkit 服务
 
-第三方插件编译时以 provided 引入本插件 jar，在 plugin.yml 声明 depend: [LiuPets]。在主线程通过 ServicesManager 获取 cn.liu.pets.LiuPetsAPI。catalog 返回宠物定义列表，active 按主人 UUID 查询，fromEntity 按宠物实体 UUID 查询。available 检查条件，spawn 和 revoke 管理召唤，cast 请求施放手动技能，feed 从玩家背包取用匹配食物喂食当前伙伴，affinity 和 setAffinity 读取或设置 0 到 100 的亲密度，openMenu 打开图鉴。ActivePet.fighting() 表示伙伴当前是否正在协助战斗。cast 返回 true 表示已接受请求，不保证第三方技能产生效果。
+第三方插件编译时以 provided 引入本插件 jar，在 plugin.yml 声明 depend: [LiuPets]。在主线程通过 ServicesManager 获取 cn.liu.pets.api.LiuPetsAPI。catalog 返回宠物定义列表，active 按主人 UUID 查询，fromEntity 按宠物实体 UUID 查询。available 检查条件，spawn 和 revoke 管理召唤，cast 请求施放手动技能，feed 从玩家背包取用匹配食物喂食当前伙伴，affinity 和 setAffinity 读取或设置 0 到 100 的亲密度，openMenu 打开图鉴。ActivePet.fighting() 表示伙伴当前是否正在协助战斗。cast 返回 true 表示已接受请求，不保证第三方技能产生效果。
 
 ```java
+import cn.liu.pets.api.LiuPetsAPI;
+
 LiuPetsAPI api = Bukkit.getServicesManager().load(LiuPetsAPI.class);
 if (api != null && api.available(player, "fox")) {
     api.spawn(player, "fox");
@@ -189,7 +235,7 @@ favorite(player, id) 查询收藏，setFavorite(player, id, enabled) 在收藏�
 
 ### 事件
 
-监听 cn.liu.pets.PetChangeEvent 可获取变更通知。getPlayer() 和 getPetId() 标识归属。getAction() 包括 UNLOCK、LOCK、SPAWN、REMOVE、RENAME、SKILL、FEED、LEVEL_UP、FAVORITE。收藏事件的 getDetail() 返回 true 或 false。SPAWN 和 REMOVE 可读取 getEntityId()，其他类型返回 null。getDetail() 对应改名后的名字、请求的手动技能、喂食后的亲密度、升级后的等级序号或移除原因。通知同步执行且不可取消。需要再次改变宠物状态时请排到下一 tick。
+监听 cn.liu.pets.api.PetChangeEvent 可获取变更通知。getPlayer() 和 getPetId() 标识归属。getAction() 包括 UNLOCK、LOCK、SPAWN、REMOVE、RENAME、SKILL、FEED、LEVEL_UP、FAVORITE。收藏事件的 getDetail() 返回 true 或 false。SPAWN 和 REMOVE 可读取 getEntityId()，其他类型返回 null。getDetail() 对应改名后的名字、请求的手动技能、喂食后的亲密度、升级后的等级序号或移除原因。通知同步执行且不可取消。需要再次改变宠物状态时请排到下一 tick。
 
 ```java
 @EventHandler

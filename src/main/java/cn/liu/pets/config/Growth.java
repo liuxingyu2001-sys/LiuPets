@@ -1,19 +1,15 @@
-package cn.liu.pets;
+package cn.liu.pets.config;
 
-import org.bukkit.NamespacedKey;
 import org.bukkit.configuration.ConfigurationSection;
-import org.bukkit.entity.Player;
-import org.bukkit.persistence.PersistentDataType;
 
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.TreeMap;
-import java.util.UUID;
 
-record Growth(NamespacedKey key, List<Stage> stages, int killXp, int feedXp) {
-    record Stage(String name, int threshold, double health, double regeneration, int respawnSeconds) {}
+/** Immutable level thresholds and rewards; player data is handled by the storage layer. */
+public record Growth(List<Stage> stages, int killXp, int feedXp) {
+    public record Stage(String name, int threshold, double health, double regeneration, int respawnSeconds) {}
 
-    static Growth load(ConfigurationSection config, String id, double health) {
+    public static Growth load(ConfigurationSection config, double health) {
         var ordered = new TreeMap<Integer, Stage>();
         var levels = config.getConfigurationSection("Levels");
         if (levels != null) for (String name : levels.getKeys(false)) {
@@ -33,21 +29,6 @@ record Growth(NamespacedKey key, List<Stage> stages, int killXp, int feedXp) {
         int kill = config.getInt("Experience.Kill", 10);
         int feed = config.getInt("Experience.Feed", 5);
         if (kill < 0 || feed < 0) throw new IllegalArgumentException("经验奖励不能为负数");
-        var key = new NamespacedKey("liupets", "xp_" + UUID.nameUUIDFromBytes(id.getBytes(StandardCharsets.UTF_8)));
-        return new Growth(key, List.copyOf(ordered.values()), kill, feed);
-    }
-
-    LiuPetsAPI.Progress read(Player player) {
-        int xp = player.getPersistentDataContainer().getOrDefault(key, PersistentDataType.INTEGER, 0);
-        int i = 0;
-        while (i + 1 < stages.size() && stages.get(i+1).threshold() <= xp) i++;
-        var stage = stages.get(i);
-        int next = i + 1 < stages.size() ? stages.get(i+1).threshold() : -1;
-        return new LiuPetsAPI.Progress(i+1, stage.name(), xp, stage.threshold(), next, stage.health());
-    }
-
-    void grant(Player player, int xp, int amount) {
-        int result = (int) Math.min((long) xp + amount, stages.getLast().threshold());
-        if (result > xp) player.getPersistentDataContainer().set(key, PersistentDataType.INTEGER, result);
+        return new Growth(List.copyOf(ordered.values()), kill, feed);
     }
 }

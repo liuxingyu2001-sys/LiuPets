@@ -1,4 +1,4 @@
-package cn.liu.pets;
+package cn.liu.pets.config;
 
 import org.bukkit.configuration.file.YamlConfiguration;
 
@@ -7,8 +7,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
 
-record PetCatalog(Map<Path, YamlConfiguration> files, List<String> issues) {
-    static PetCatalog read(Path folder) {
+public record PetCatalog(Map<Path, YamlConfiguration> files, List<String> issues) {
+    public static PetCatalog read(Path folder) {
         var files = new LinkedHashMap<Path,YamlConfiguration>();
         List<String> issues = new ArrayList<>();
         try (var paths = Files.walk(folder)) {
@@ -29,7 +29,7 @@ record PetCatalog(Map<Path, YamlConfiguration> files, List<String> issues) {
     }
 
     // Material and entity lookups run on the server thread.
-    Map<String,Definition> resolve() {
+    public Map<String,Definition> resolve() {
         var loaded = new TreeMap<String,Definition>(String.CASE_INSENSITIVE_ORDER);
         files.forEach((path, config) -> {
             try {

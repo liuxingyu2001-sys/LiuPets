@@ -1,26 +1,19 @@
-package cn.liu.pets;
+package cn.liu.pets.command;
 
+import cn.liu.pets.api.LiuPetsAPI;
 import org.bukkit.Bukkit;
-import org.bukkit.NamespacedKey;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
-import org.bukkit.persistence.PersistentDataType;
 
 import java.util.List;
 import java.util.Locale;
 
-final class PetRewards {
-    static final List<String> COMMANDS = List.of("unlock", "lock", "xp", "check");
+public final class RewardCommand {
+    public static final List<String> COMMANDS = List.of("unlock", "lock", "xp", "check");
 
-    static NamespacedKey key(Definition d) {
-        return new NamespacedKey("liupets", "grant_" + d.growth().key().getKey());
-    }
+    private RewardCommand() {}
 
-    static boolean granted(Player player, Definition d) {
-        return player.getPersistentDataContainer().has(key(d), PersistentDataType.BYTE);
-    }
-
-    static boolean handle(LiuPetsAPI api, CommandSender sender, String[] args) {
+    public static boolean handle(LiuPetsAPI api, CommandSender sender, String[] args) {
         if (args.length == 0) return false;
         String operation = args[0].toLowerCase(Locale.ROOT);
         if (!COMMANDS.contains(operation)) return false;

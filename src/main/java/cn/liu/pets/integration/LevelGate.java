@@ -1,16 +1,16 @@
-package cn.liu.pets;
+package cn.liu.pets.integration;
 
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import java.lang.reflect.Method;
 import java.util.logging.Logger;
 
-final class LevelGate {
+public final class LevelGate {
     private final Logger log;
     private Method level;
     private boolean warned;
 
-    LevelGate(Logger log) {
+    public LevelGate(Logger log) {
         this.log = log;
         var plugin = Bukkit.getPluginManager().getPlugin("mcMMO");
         if (plugin == null || !plugin.isEnabled()) return;
@@ -22,11 +22,11 @@ final class LevelGate {
         }
     }
 
-    boolean allows(Player player, String skill, int required) {
+    public boolean allows(Player player, String skill, int required) {
         return required == 0 || current(player, skill) >= required;
     }
 
-    int current(Player player, String skill) {
+    public int current(Player player, String skill) {
         if (level == null) return -1;
         try {
             return (int) level.invoke(null, player, skill);
