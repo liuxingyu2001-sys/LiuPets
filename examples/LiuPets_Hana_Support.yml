@@ -1,9 +1,29 @@
 # LiuPets Hana 辅助施法包装。
 # 放到 MythicMobs 的 skills 或 pack 的 Skills 目录，然后执行 /mm reload 与 /pets reload。
-# 原版 Pet_Hana_Skill_Heal 需要 offgcd 与 incombat，旧魔物的 onTimer 用 healthpercent 控制半血才治疗。
+# 原版 Pet_Hana_Skill_Heal 的 offgcd 会被 Timer40 的随机战斗技能 GCD 挡住，100 tick 的自愈检查可能永远进不去。
+# 这里保留同一套治疗动作与 cooldown/incombat 语义，但去掉 offgcd，让半血以下的自愈能打断正在转好的输出循环。
 # 新版由 LiuPets 的 Timer 触发此包装，保留“宠物生命低于 50% 才自动治疗”的规则。
 LiuPets_Hana_HealCheck:
   Conditions:
   - healthpercent{p=<50%}
   Skills:
-  - skill{s=Pet_Hana_Skill_Heal} @self
+  - skill{s=LiuPets_Hana_AutoHeal} @self
+LiuPets_Hana_AutoHeal:
+  Cooldown: 25
+  Conditions:
+  - incombat true
+  Skills:
+  - gcd{ticks=82} @self
+  - setAI{ai=false} @self
+  - setAI{ai=true;delay=82} @self
+  - state{s=heal} @self
+  - spin{d=80;v=0} @self
+  - potion{type=SLOW;l=99;d=80;p=false} @self
+  - delay 10
+  - effect:particles{p=reddust;color=#FBF67F;a=60;hs=0.5;vs=3;yOffset=2} @self
+  - effect:particles{p=reddust;color=#FDD7FF;a=60;hs=0.2;vs=3;yOffset=2} @self
+  - effect:sound{s=block.bell.resonate;v=1.5;p=1.5} @self
+  - delay 25
+  - heal{a=<pet.damagemodifier> * 4} @PetOwner
+  - effect:particles{p=reddust;color=#FFD4FC;a=50;vs=1;hs=0.8} @PetOwner
+  - effect:sound{s=block.amethyst_block.chime;v=1;pitch=1.6} @PetOwner
