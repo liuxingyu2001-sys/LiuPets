@@ -22,12 +22,12 @@ final class CompanionCombat {
     boolean engaged() { return target != null; }
 
     /** Hostile mobs always qualify; players only while PvP is enabled in the current world. */
-    static boolean eligibleTarget(LivingEntity target, Player owner) {
+    static boolean eligibleTarget(LivingEntity target, Player owner, Combat settings) {
         if (target == owner || !target.isValid() || target.isDead() || target.isInvulnerable()
                 || target.getWorld() != owner.getWorld()) return false;
         if (target instanceof Enemy) return true;
         if (!(target instanceof Player player)) return false;
-        return owner.getWorld().getPVP()
+        return settings.pvp() != Combat.Pvp.OFF && owner.getWorld().getPVP()
                 && player.getGameMode() != GameMode.CREATIVE
                 && player.getGameMode() != GameMode.SPECTATOR;
     }
@@ -40,7 +40,7 @@ final class CompanionCombat {
 
     boolean advance(Mob pet, Player owner, Combat settings, double modifier, long tick) {
         if (target == null) return false;
-        if (!eligibleTarget(target, owner) || tick >= expires
+        if (!eligibleTarget(target, owner, settings) || tick >= expires
                 || target.getWorld() != owner.getWorld() || pet.getWorld() != owner.getWorld()
                 || target.getLocation().distanceSquared(owner.getLocation()) > settings.range() * settings.range()) {
             stop(pet);

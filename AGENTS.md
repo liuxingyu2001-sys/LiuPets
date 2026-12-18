@@ -52,7 +52,8 @@ cn.liu.pets
 ## 运行时约束
 
 - **线程**：所有 Bukkit 实体、物品、PDC、菜单和调度器修改都回到主线程。只有 `PetCatalog.read` 的 YAML 遍历读取放到异步，读取结果回主线程应用（见 `PetService.reloadConfig`）。生成宠物卡片等可能变慢的工作也要避免卡主线程。
-- **战斗**：`CompanionCombat` 是事件驱动的，只处理实际发生的伤害事件，不扫描周围实体。`Combat.DEFAULTS` 是 `enabled=true, defend=true, damage=2, range=12, cooldown=30`；未写 `Combat` 节点也默认协战，只有显式 `Enabled: false` 才关闭。保持“主人/伙伴受击反击、主人攻击协助”的现有行为。主人自己的近战和其弹射物不能伤害自己的伙伴（在触发 `Damaged` 前取消），但怪物和环境伤害仍要正常生效；不要用全宠物无敌来代替这项保护。开启 PvP 的世界里，其他玩家可以伤害伙伴，伙伴也会在主人或伙伴被该玩家攻击、或主人攻击该玩家时反击/协战；PvP 关闭的世界中要取消其他玩家对伙伴的玩家来源伤害，且不把玩家设为目标。未参战的玩家不能被宠物主动攻击；目标有效性每 tick 复查（PvP 标志、游戏模式、世界、距离）。
+- **战斗**：`CompanionCombat` 是事件驱动的，只处理实际发生的伤害事件，不扫描周围实体。`Combat.DEFAULTS` 是 `enabled=true, defend=true, damage=2, range=12, cooldown=30, Pvp.ASSIST`；未写 `Combat` 节点也默认协战，只有显式 `Enabled: false` 才关闭。保持“主人/伙伴受击反击、主人攻击协助”的现有行为。主人自己的近战和其弹射物不能伤害自己的伙伴（在触发 `Damaged` 前取消），但怪物和环境伤害仍要正常生效；不要用全宠物无敌来代替这项保护。开启 PvP 的世界里还要按 `Combat.Pvp` 区分：`OFF` 不把玩家作为目标并取消其他玩家来源的伙伴伤害；`DEFEND` 只在主人或伙伴受击时反击；`ASSIST` 另外在主人主动攻击玩家时协战。`OFF` 可能被 YAML 解析为布尔 false（兼容）。PvP 关闭时一律取消玩家来源的伙伴伤害且不设玩家目标；主人主动攻击其他玩家时只有 `ASSIST` 才触发协战和 `Attack`。未参战的玩家不能被宠物主动攻击；目标有效性每 tick 复查（PvP 标志、模式、游戏模式、世界、距离）。
+- **Role 配置**：`Definition.role` 已解析 `Role.GUARD/HUNTER/RANGER/SUPPORT/MOUNT`（缺省 HUNTER）；目前只进入配置模型，战斗控制器尚未按 Role 分化，下一阶段不要把它当作已实现 AI 的证据。
 - **击倒与休养**：致命伤害不能触发伙伴永久死亡/掉落。`PetListener.damage` 在 `Damaged` 技能执行后检查是否仍未被取消且 `getFinalDamage() >= health`，此时取消伤害并调用 `PetService.downed`：下坐骑、写入休养截止时间、中文提示/音效/粒子、保存装备并 `remove(...,"DOWNED")`。`PetListener.death` 仅作异常兜底。休养秒数取当前等级 `Cooldowns.Respawn`，到时可重新召唤，不能丢掉装备或成长。
 - **装备与亡灵**：僵尸、骷髅射手及其原版变种（`Zombie` / `AbstractSkeleton`）支持四件原版盔甲，不能用 Bukkit `canUseEquipmentSlot` 作为“能渲染盔甲”的充分条件（实测狐狸也返回 true）。装备统一经 `PetService`，存储集中在 `PetDataStore`；收回/击倒/卸载前保存实体当前装备，再次召唤穿回，不能把装备作为普通掉落。装备变更必须保留 ItemStack 元数据与数量守恒（换装退回旧件，背包满是掉落，不能复制或吞掉）。这些亡灵伙伴召唤时关闭白天自燃（`setShouldBurnInDay(false)`），但火/岩浆伤害照旧。
 - **跟随**：`FollowKeeper` 约每 5 tick 重算路径，远离时加速，约 80 tick 没有进展时以粒子和音效传送到主人身边。待命、召回、骑乘、战斗结束等状态切换必须让它正确停下/恢复，避免与寻路争抢实体控制。

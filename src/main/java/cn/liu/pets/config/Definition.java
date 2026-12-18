@@ -6,7 +6,7 @@ import org.bukkit.entity.*;
 import java.io.File;
 import java.util.*;
 
-public record Definition(String id, String name, String permission, Class<? extends Mob> type,
+public record Definition(String id, String name, String permission, Class<? extends Mob> type, Role role,
                   String model, boolean mountable, String mountType, String mountPermission,
                   Material icon, String customIcon, Integer modelData, List<String> description,
                    String food, String skill, int level, double health, double speed, double distance,
@@ -33,6 +33,9 @@ public record Definition(String id, String name, String permission, Class<? exte
         var type = EntityType.valueOf(y.getString("Entity", "WOLF").toUpperCase(Locale.ROOT));
         if (!type.isSpawnable() || !Mob.class.isAssignableFrom(type.getEntityClass()))
             throw new IllegalArgumentException("不支持的实体 " + type);
+        if (y.contains("Role") && !y.isString("Role"))
+            throw new IllegalArgumentException("Role 应为 GUARD、HUNTER、RANGER、SUPPORT 或 MOUNT");
+        Role role = Role.parse(y.getString("Role", "HUNTER"));
         Material icon = Material.matchMaterial(y.getString("Icon.Material", "BONE"));
         if (icon == null || !icon.isItem() || icon.isAir()) throw new IllegalArgumentException("无效图标");
         if (y.contains("Icon.CustomModelData") && !y.isInt("Icon.CustomModelData"))
@@ -75,7 +78,7 @@ public record Definition(String id, String name, String permission, Class<? exte
         String skill = y.getString("mcMMO.Skill", "");
         if (level < 0 || (level > 0) == skill.isBlank()) throw new IllegalArgumentException("请同时配置 mcMMO.Skill 和正整数 Level");
         return new Definition(id, y.getString("Name", y.getString("Icon.Name", id)),
-                y.getString("Permission", ""), type.getEntityClass().asSubclass(Mob.class),
+                y.getString("Permission", ""), type.getEntityClass().asSubclass(Mob.class), role,
                 y.getString("Model", ""), y.getBoolean("Mountable"), y.getString("MountType", "walking"),
                 y.getString("MountPermission", ""), icon, y.getString("Icon.CraftEngine", ""),
                 y.isInt("Icon.CustomModelData") ? y.getInt("Icon.CustomModelData") : null,

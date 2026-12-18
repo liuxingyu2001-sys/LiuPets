@@ -39,12 +39,20 @@ class CombatConfigTest {
                 Combat:
                   Enabled: true
                   Defend: false
+                  Pvp: DEFEND
                   Damage: 7.5
                   Range: 20
                   Cooldown: 12
                 """);
 
-        assertEquals(new Combat(true, false, 7.5, 20, 12), combat);
+        assertEquals(new Combat(true, false, 7.5, 20, 12, Combat.Pvp.DEFEND), combat);
+    }
+
+    @Test
+    void readsPvpModesCaseInsensitively() {
+        assertEquals(Combat.Pvp.OFF, load("Combat: {Pvp: off}\n").pvp());
+        assertEquals(Combat.Pvp.DEFEND, load("Combat: {Pvp: defend}\n").pvp());
+        assertEquals(Combat.Pvp.ASSIST, load("Combat: {}\n").pvp());
     }
 
     @Test
@@ -65,6 +73,8 @@ class CombatConfigTest {
                 "Combat: {Range: '12'}\n",
                 "Combat: {Cooldown: '30'}\n",
                 "Combat: {Cooldown: 5.5}\n",
+                "Combat: {Pvp: 1}\n",
+                "Combat: {Pvp: always}\n",
                 "Combat: {Enabled: {value: true}}\n",
                 "Combat: {Damage: 4, Unknown: true}\n"
         }) {

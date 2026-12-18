@@ -3,19 +3,26 @@ package cn.liu.pets.config;
 import org.bukkit.configuration.ConfigurationSection;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 /** No world scans. Only recent, successful combat events can supply a target. */
-public record Combat(boolean enabled, boolean defend, double damage, double range, int cooldown) {
+public record Combat(boolean enabled, boolean defend, double damage, double range, int cooldown, Pvp pvp) {
+    public enum Pvp { OFF, DEFEND, ASSIST }
+
     /** Combat is opt-out so a newly installed companion immediately assists its owner. */
-    public static final Combat DEFAULTS = new Combat(true, true, 2, 12, 30);
+    public static final Combat DEFAULTS = new Combat(true, true, 2, 12, 30, Pvp.ASSIST);
+
+    public Combat(boolean enabled, boolean defend, double damage, double range, int cooldown) {
+        this(enabled, defend, damage, range, cooldown, Pvp.ASSIST);
+    }
 
     public static Combat load(ConfigurationSection y) {
         if (!y.contains("Combat")) return DEFAULTS;
         if (!y.isConfigurationSection("Combat"))
             throw new IllegalArgumentException("Combat 应为配置段，请检查缩进");
         var section = y.getConfigurationSection("Combat");
-        Set<String> fields = Set.of("Enabled", "Defend", "Damage", "Range", "Cooldown");
+        Set<String> fields = Set.of("Enabled", "Defend", "Damage", "Range", "Cooldown", "Pvp");
         for (String field : section.getKeys(false)) {
             if (!fields.contains(field))
                 throw new IllegalArgumentException("未知 Combat 字段 " + field);
@@ -37,7 +44,17 @@ public record Combat(boolean enabled, boolean defend, double damage, double rang
         int cooldown = section.getInt("Cooldown", 30);
         if (!(damage > 0 && damage <= 1024 && range >= 2 && range <= 48 && cooldown >= 5))
             throw new IllegalArgumentException("Combat 伤害须在 (0,1024]，距离在 2 至 48，冷却至少 5 tick");
+        Pvp pvp;
+        try {
+            Object raw = section.get("Pvp", "ASSIST");
+            // SnakeYAML 1.1 reads unquoted OFF as boolean false; accept that spelling too.
+            if (raw instanceof Boolean value) pvp = value ? null : Pvp.OFF;
+            else pvp = Pvp.valueOf(raw.toString().trim().toUpperCase(Locale.ROOT));
+            if (pvp == null) throw new IllegalArgumentException("Pvp true 无意义");
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Combat.Pvp 只能是 OFF、DEFEND 或 ASSIST");
+        }
         return new Combat(section.getBoolean("Enabled", true), section.getBoolean("Defend", true),
-                damage, range, cooldown);
+                damage, range, cooldown, pvp);
     }
 }

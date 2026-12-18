@@ -713,14 +713,14 @@ public final class PetService implements LiuPetsAPI {
         return damager;
     }
 
-    boolean validEnemy(Entity candidate, Player owner) {
+    boolean validEnemy(Entity candidate, Companion companion) {
         return candidate instanceof LivingEntity target && !entities.containsKey(target.getUniqueId())
-                && CompanionCombat.eligibleTarget(target, owner);
+                && CompanionCombat.eligibleTarget(target, companion.owner, companion.pet.combat());
     }
 
     void engage(Companion c, Entity candidate) {
         if (c == null || !c.pet.combat().enabled() || !c.following || c.riding() || !c.mob.isValid()
-                || !validEnemy(candidate, c.owner)) return;
+                || !validEnemy(candidate, c)) return;
         var enemy = (LivingEntity) candidate;
         double range = c.pet.combat().range();
         if (enemy.getLocation().distanceSquared(c.owner.getLocation()) > range * range) return;

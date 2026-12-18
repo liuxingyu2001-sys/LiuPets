@@ -1,5 +1,6 @@
 package cn.liu.pets.runtime;
 
+import cn.liu.pets.config.Combat;
 import org.bukkit.entity.Enemy;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -106,8 +107,9 @@ public final class PetListener implements Listener {
             }
             return;
         }
-        // A non-PvP world must protect companions just as it protects players.
-        if (victimPet != null && source instanceof Player && !event.getEntity().getWorld().getPVP()) {
+        // A non-PvP world or a pet with PvP OFF must protect companions just as players are protected.
+        if (victimPet != null && source instanceof Player
+                && (!event.getEntity().getWorld().getPVP() || victimPet.pet.combat().pvp() == Combat.Pvp.OFF)) {
             event.setCancelled(true);
             return;
         }
@@ -128,8 +130,13 @@ public final class PetListener implements Listener {
         if (source instanceof Player player) {
             var attacker = service.active.get(player.getUniqueId());
             if (attacker != null && attacker != victimPet && victimPet == null) {
-                service.engage(attacker, event.getEntity());
-                attacker.fire("Attack");
+                boolean canAssistPlayer = !(event.getEntity() instanceof Player)
+                        || (event.getEntity().getWorld().getPVP()
+                        && attacker.pet.combat().pvp() == Combat.Pvp.ASSIST);
+                if (canAssistPlayer) {
+                    service.engage(attacker, event.getEntity());
+                    attacker.fire("Attack");
+                }
             }
         }
     }
