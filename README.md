@@ -165,6 +165,8 @@ MythicMobs 5.14 可用时，LiuPets 会注册旧 MCPets/Hana 宠物技能使用�
 
 新版 Hana 配置样例见 [examples/hana.yml](examples/hana.yml)：`random:` 定时随机施放四个战斗技能，`Damaged: random:mm:Pet_Hana_Skill_Dodge,heal:0,heal:0` 以 1/3 概率触发受击闪避，并通过 [examples/LiuPets_Hana_Support.yml](examples/LiuPets_Hana_Support.yml) 的 `LiuPets_Hana_HealCheck` 每 100 tick 检查半血自动治疗。包装调用 `LiuPets_Hana_AutoHeal`：它保留真实治疗动作、25 秒冷却与 `incombat`，但去掉了原 `Pet_Hana_Skill_Heal` 的 `offgcd`，否则 Timer40 的随机战斗技能会持续占据 GCD，使 Timer100 的自愈一直进不去。该包装文件需要放入三服的 MythicMobs 技能目录并重载。三台正式服的迁移配置和包装已投放到磁盘，需重启确认生效；不要直接把旧版 `rpg_pet_hana.yml` 里的 MythicMob 整个当作新版宠物实体使用，新版实体、跟随和冷却由 LiuPets 管理，MythicMobs 只负责技能表现。
 
+骷髅样板见 [examples/skeleton.yml](examples/skeleton.yml)：`Role: RANGER`、保持 `PreferredDistance: 8`、通过 `RangedAttack: mm:LiuPets_Skeleton_Shot` 调用 [examples/LiuPets_Skeleton_Support.yml](examples/LiuPets_Skeleton_Support.yml) 的远程技能并读取 `<pet.damagemodifier>`；未启用 MythicMobs 时会回退到内置基础远程伤害。骷髅实体支持四件原版盔甲。生产服当前没有可用的骷髅 ModelEngine 蓝图，所以示例不写不存在的模型 ID；有真实蓝图后可在定义或成长阶段写 `Model`，成功加载后 `<pet.damagemodifier>`、目标上下文和阶段倍率同样适用。
+
 ## ModelEngine 坐骑
 
 把以下字段写入宠物文件，模型需要有驾驶座骨骼。MountType 是 ModelEngine 的控制器名，默认 walking。飞行坐骑使用 flying。仅在需要额外骑乘权限时设置 MountPermission。

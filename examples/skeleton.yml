@@ -1,0 +1,56 @@
+# 骷髅弓手 —— RANGER 定位样例：保持中距离、用 MythicMobs 远程技能输出，可穿四件原版盔甲。
+# MythicMobs 技能见同目录 LiuPets_Skeleton_Support.yml；没有 MythicMobs 时会回退为内置基础远程伤害。
+# 需要外观模型时，把 Model 改为服务器上实际存在的骷髅 ModelEngine 蓝图 ID；没有对应蓝图时不写 Model。
+Id: skeleton_archer
+Name: 骷髅弓手
+Entity: SKELETON
+Role: RANGER
+# Permission: liupets.pet.skeleton_archer
+
+Icon:
+  Material: BONE
+  Description:
+    - "§7在安全距离持续射击敌人"
+    - "§7可以穿戴头盔、胸甲、护腿和靴子"
+
+Health: 40
+Speed: 0.30
+Distance: 6
+TeleportDistance: 24
+
+Combat:
+  Enabled: true
+  Damage: 4
+  Range: 16
+  Cooldown: 20
+  Defend: true
+  Pvp: DEFEND
+  PreferredDistance: 8
+
+Skills:
+  RangedAttack: mm:LiuPets_Skeleton_Shot
+
+Levels:
+  recruit:
+    Name: 新兵
+    ExperienceThreshold: 0
+    MaxHealth: 40
+    Regeneration: 0.1
+    Cooldowns:
+      Respawn: 15
+  veteran:
+    Name: 老练
+    ExperienceThreshold: 200
+    MaxHealth: 60
+    Regeneration: 0.2
+    DamageMultiplier: 1.5
+    Cooldowns:
+      Respawn: 12
+  marksman:
+    Name: 神射手
+    ExperienceThreshold: 800
+    MaxHealth: 80
+    Regeneration: 0.3
+    DamageMultiplier: 2
+    Cooldowns:
+      Respawn: 10

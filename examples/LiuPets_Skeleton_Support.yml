@@ -1,0 +1,8 @@
+# LiuPets 骷髅弓手 RANGER 使用的远程技能。
+# 放到 MythicMobs 的 skills 目录（或 pack 的 Skills 目录），再执行 /mm reload 与 /pets reload。
+# LiuPets 会把当前战斗目标写入施法上下文，并把 <pet.damagemodifier> 解析为当前阶段生效伤害。
+LiuPets_Skeleton_Shot:
+  Skills:
+  - effect:sound{s=entity.skeleton.shoot;volume=1;pitch=1.2} @self
+  - effect:particles{p=crit;a=10;hS=0.15;vS=0.15;speed=0.05} @target
+  - damage{a=<pet.damagemodifier>;pkb=false} @target
