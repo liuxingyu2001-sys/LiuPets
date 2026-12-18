@@ -46,6 +46,12 @@ Speed: 0.3
 Distance: 5
 TeleportDistance: 24
 Invulnerable: false
+Combat:
+  Enabled: true
+  Damage: 4
+  Range: 12
+  Cooldown: 30
+  Defend: true
 Skills:
   Spawn: hearts
   Interact: heal:2
@@ -74,6 +80,28 @@ MountPermission: liupets.ride.frost
 ```
 
 召唤后在 5 格内点击详情页的鞍，或使用 /pets mount。/pets dismount 下坐骑。骑乘时暂停跟随和召回。API 提供 mount、dismount、ActivePet.riding() 和 PetInfo.mountable()。%liupets_riding% 表示当前是否骑乘自己的伙伴。
+
+## 战斗协助
+
+Combat 默认关闭。加入以下配置后，伙伴会在跟随状态下协助主人近战。删除整个 Combat 节点即可关闭。
+
+```yaml
+Combat:
+  Enabled: true
+  Damage: 4
+  Range: 12
+  Cooldown: 30
+  Defend: true
+```
+
+- Enabled 默认 false。关闭后伙伴不会自动选择战斗目标，原有的 Attack、Damaged 等技能触发仍可使用。
+- Damage 是每次命中的基础伤害，默认 2，须大于 0 且不超过 1024。
+- Range 是目标与主人的最大距离（格），默认 12，范围 2 至 48。Cooldown 是两次命中的最短间隔（tick），默认 30，至少为 5。
+- Defend 默认 true。启用后，主人或伙伴被敌对生物攻击时，伙伴会反击攻击者；设为 false 后，只在主人攻击敌人时协助。玩家射出的弹射物也按该玩家攻击处理。
+
+伙伴只会近战攻击 Bukkit Enemy，不会把玩家、盔甲架或其他 LiuPets 伙伴当作目标。目标来自实际发生的伤害事件，不扫描周围实体。主人再次攻击会刷新目标；目标死亡、离开范围、切换世界，或 8 秒内既未被再次指定也未被伙伴命中时，伙伴会停止追击并恢复跟随。待命、召回、骑乘、收回和主人死亡都会结束当前战斗。
+
+宠物造成伤害时，伤害来源是该宠物实体。Attack 等 MythicMobs 技能仍由对应触发调用，其实际作用范围和控制效果由技能配置决定，插件不保证第三方技能不会波及友方。伙伴击杀敌怪时，若主人与伙伴同世界且相距不超过 32 格，主人会获得 Experience.Kill 经验。%liupets_fighting% 表示伙伴当前是否正在协助战斗。
 
 ## 迁移
 
@@ -127,7 +155,7 @@ Levels:
 
 ## PlaceholderAPI
 
-%liupets_level%、%liupets_rank%、%liupets_xp% 分别表示等级序号、等级名和累计经验。%liupets_active% 返回 true 或 false。%liupets_id%、%liupets_name%、%liupets_model% 在无宠物时为空。%liupets_health%、%liupets_max_health%、%liupets_bond% 在无宠物时为 0。主线程每 10 tick 更新生命和亲密度快照，异步查询只读取快照。
+%liupets_level%、%liupets_rank%、%liupets_xp% 分别表示等级序号、等级名和累计经验。%liupets_active%、%liupets_fighting% 返回 true 或 false。%liupets_id%、%liupets_name%、%liupets_model% 在无宠物时为空。%liupets_health%、%liupets_max_health%、%liupets_bond% 在无宠物时为 0。主线程每 10 tick 更新生命、亲密度和战斗状态快照，异步查询只读取快照。
 
 ## 商城、战令和管理命令
 
@@ -144,7 +172,7 @@ Levels:
 
 ## Bukkit 服务
 
-第三方插件编译时以 provided 引入本插件 jar，在 plugin.yml 声明 depend: [LiuPets]。在主线程通过 ServicesManager 获取 cn.liu.pets.LiuPetsAPI。catalog 返回宠物定义列表，active 按主人 UUID 查询，fromEntity 按宠物实体 UUID 查询。available 检查条件，spawn 和 revoke 管理召唤，cast 请求施放手动技能，affinity 和 setAffinity 读取或设置 0 到 100 的亲密度，openMenu 打开图鉴。cast 返回 true 表示已接受请求，不保证第三方技能产生效果。
+第三方插件编译时以 provided 引入本插件 jar，在 plugin.yml 声明 depend: [LiuPets]。在主线程通过 ServicesManager 获取 cn.liu.pets.LiuPetsAPI。catalog 返回宠物定义列表，active 按主人 UUID 查询，fromEntity 按宠物实体 UUID 查询。available 检查条件，spawn 和 revoke 管理召唤，cast 请求施放手动技能，affinity 和 setAffinity 读取或设置 0 到 100 的亲密度，openMenu 打开图鉴。ActivePet.fighting() 表示伙伴当前是否正在协助战斗。cast 返回 true 表示已接受请求，不保证第三方技能产生效果。
 
 ```java
 LiuPetsAPI api = Bukkit.getServicesManager().load(LiuPetsAPI.class);

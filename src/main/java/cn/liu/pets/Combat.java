@@ -1,21 +1,48 @@
 package cn.liu.pets;
 
 import org.bukkit.configuration.ConfigurationSection;
-import org.bukkit.entity.*;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Mob;
+import org.bukkit.entity.Player;
+
+import java.util.List;
+import java.util.Set;
 
 /** No world scans. Only recent, successful combat events can supply a target. */
 record Combat(boolean enabled, boolean defend, double damage, double range, int cooldown) {
+    static final Combat DISABLED = new Combat(false, false, 2, 12, 30);
+
     static Combat load(ConfigurationSection y) {
-        double damage = y.getDouble("Combat.Damage", 2);
-        double range = y.getDouble("Combat.Range", 12);
-        int cooldown = y.getInt("Combat.Cooldown", 30);
+        if (!y.isConfigurationSection("Combat")) return DISABLED;
+        var section = y.getConfigurationSection("Combat");
+        Set<String> fields = Set.of("Enabled", "Defend", "Damage", "Range", "Cooldown");
+        for (String field : section.getKeys(false)) {
+            if (!fields.contains(field))
+                throw new IllegalArgumentException("未知 Combat 字段 " + field);
+            if (section.isConfigurationSection(field))
+                throw new IllegalArgumentException("Combat." + field + " 应为单个值");
+        }
+        for (String field : List.of("Enabled", "Defend")) {
+            if (section.contains(field) && !section.isBoolean(field))
+                throw new IllegalArgumentException("Combat." + field + " 应为 true 或 false");
+        }
+        for (String field : List.of("Damage", "Range", "Cooldown")) {
+            if (section.contains(field) && !(section.get(field) instanceof Number))
+                throw new IllegalArgumentException("Combat." + field + " 应为数字，请移除引号");
+        }
+        if (section.contains("Cooldown") && !section.isInt("Cooldown"))
+            throw new IllegalArgumentException("Combat.Cooldown 应为整数 tick");
+        double damage = section.getDouble("Damage", 2);
+        double range = section.getDouble("Range", 12);
+        int cooldown = section.getInt("Cooldown", 30);
         if (!(damage > 0 && damage <= 1024 && range >= 2 && range <= 48 && cooldown >= 5))
             throw new IllegalArgumentException("Combat 伤害须在 (0,1024]，距离在 2 至 48，冷却至少 5 tick");
-        return new Combat(y.getBoolean("Combat.Enabled"), y.getBoolean("Combat.Defend", true),
+        return new Combat(section.getBoolean("Enabled", false), section.getBoolean("Defend", true),
                 damage, range, cooldown);
     }
 
     static final class Fight {
+        private static final double REACH = 2.5;
         private LivingEntity target;
         private long expires;
         private long nextHit;
@@ -41,7 +68,7 @@ record Combat(boolean enabled, boolean defend, double damage, double range, int 
                 stop(pet);
                 return false;
             }
-            if (pet.getLocation().distanceSquared(target.getLocation()) > 2.5 * 2.5 || !pet.hasLineOfSight(target)) {
+            if (pet.getLocation().distanceSquared(target.getLocation()) > REACH * REACH || !pet.hasLineOfSight(target)) {
                 pet.getPathfinder().moveTo(target);
             } else {
                 pet.getPathfinder().stopPathfinding();
@@ -49,6 +76,7 @@ record Combat(boolean enabled, boolean defend, double damage, double range, int 
                     nextHit = tick + settings.cooldown;
                     pet.swingMainHand();
                     target.damage(settings.damage * modifier, pet);
+                    expires = tick + 160;
                 }
             }
             return true;

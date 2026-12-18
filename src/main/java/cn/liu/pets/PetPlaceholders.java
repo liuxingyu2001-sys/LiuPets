@@ -21,6 +21,7 @@ final class PetPlaceholders extends PlaceholderExpansion {
             case "active" -> String.valueOf(state != null);
             case "riding" -> String.valueOf(state != null && state.riding());
             case "following" -> String.valueOf(state != null && state.following());
+            case "fighting" -> String.valueOf(state != null && state.fighting());
             case "id" -> state == null ? "" : state.pet().id();
             case "name" -> state == null ? "" : state.displayName();
             case "model" -> state == null ? "" : state.pet().model();

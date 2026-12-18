@@ -23,7 +23,7 @@ public final class LiuPets extends JavaPlugin implements Listener, LiuPetsAPI {
     }
 
     private ActivePet snapshot(Companion c) {
-        return new ActivePet(c.owner.getUniqueId(), c.mob.getUniqueId(), c.info, c.mob.getHealth(), bond(c.owner,c.pet), c.progress, c.name, c.following, c.riding());
+        return new ActivePet(c.owner.getUniqueId(), c.mob.getUniqueId(), c.info, c.mob.getHealth(), bond(c.owner,c.pet), c.progress, c.name, c.following, c.riding(), c.fight.engaged());
     }
 
     public Optional<Progress> progress(Player player, String id) {
@@ -148,7 +148,10 @@ public final class LiuPets extends JavaPlugin implements Listener, LiuPetsAPI {
     public boolean follow(Player player, boolean enabled) {
         var c = active.get(player.getUniqueId());
         if (c == null || !c.mob.isValid()) return false;
-        if (!enabled) c.mob.getPathfinder().stopPathfinding();
+        if (!enabled) {
+            c.fight.stop(c.mob);
+            c.mob.getPathfinder().stopPathfinding();
+        }
         c.following = enabled;
         if (placeholders != null) placeholders.publish(snapshot(c));
         return true;
@@ -157,6 +160,7 @@ public final class LiuPets extends JavaPlugin implements Listener, LiuPetsAPI {
     public boolean recall(Player player) {
         var c = active.get(player.getUniqueId());
         if (c == null || c.riding() || player.isDead() || !c.mob.isValid() || tick < c.nextRecall) return false;
+        c.fight.stop(c.mob);
         if (!c.mob.teleport(player.getLocation())) return false;
         c.nextRecall = tick + 40;
         return follow(player,true);
@@ -171,7 +175,9 @@ public final class LiuPets extends JavaPlugin implements Listener, LiuPetsAPI {
                 || !c.mob.getLocation().add(0,1,0).getBlock().isPassable()) return false;
         if (!c.pet.mountPermission().isBlank() && !player.hasPermission(c.pet.mountPermission())) return false;
         c.mob.getPathfinder().stopPathfinding();
-        return c.model.mount(player);
+        if (!c.model.mount(player)) return false;
+        c.fight.stop(c.mob);
+        return true;
     }
 
     public boolean dismount(Player player) {
@@ -266,6 +272,7 @@ public final class LiuPets extends JavaPlugin implements Listener, LiuPetsAPI {
         long nextInteract;
         SkillPlan plan;
         boolean casting;
+        final Combat.Fight fight = new Combat.Fight();
 
         Companion(Player owner, Definition pet, Mob mob) {
             this.owner = owner;
@@ -293,7 +300,10 @@ public final class LiuPets extends JavaPlugin implements Listener, LiuPetsAPI {
                 return;
             }
             if (placeholders != null && tick % 10 == 0) placeholders.publish(snapshot(this));
-            if (owner.isDead()) return;
+            if (owner.isDead()) {
+                fight.stop(mob);
+                return;
+            }
             if (tick % 20 == 0 && !pet.mountPermission().isBlank()
                     && !owner.hasPermission(pet.mountPermission()) && riding()) model.dismount(owner);
             if ((tick - start) % 20 == 0) {
@@ -301,7 +311,10 @@ public final class LiuPets extends JavaPlugin implements Listener, LiuPetsAPI {
                 if (regen > 0 && mob.getHealth() < mob.getMaxHealth())
                     mob.setHealth(Math.min(mob.getMaxHealth(), mob.getHealth() + regen));
             }
-            if (following && (tick - start) % 10 == 0 && !riding()) {
+            boolean fighting = false;
+            if (!following || riding() || !pet.combat().enabled()) fight.stop(mob);
+            else fighting = fight.advance(mob, owner, pet.combat(), 1.0, tick);
+            if (!fighting && following && (tick - start) % 10 == 0 && !riding()) {
                 var at = owner.getLocation();
                 double distance = mob.getWorld() == owner.getWorld()
                         ? mob.getLocation().distanceSquared(at) : Double.MAX_VALUE;
@@ -447,6 +460,7 @@ public final class LiuPets extends JavaPlugin implements Listener, LiuPetsAPI {
         entities.remove(c.mob.getUniqueId());
         if (placeholders != null) placeholders.forget(p.getUniqueId());
         if ("REVOKE".equals(reason)) c.fire("Despawn");
+        c.fight.stop(c.mob);
         try { c.model.close(); }
         catch (RuntimeException | LinkageError e) { getLogger().warning(e.toString()); }
         finally { if (!c.mob.isDead()) c.mob.remove(); }
@@ -539,12 +553,16 @@ public final class LiuPets extends JavaPlugin implements Listener, LiuPetsAPI {
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void reward(EntityDeathEvent e) {
         if (!(e.getEntity() instanceof Enemy) || entities.containsKey(e.getEntity().getUniqueId())) return;
-        var killer = e.getEntity().getKiller();
-        if (killer == null) return;
-        var c = active.get(killer.getUniqueId());
-        if (c != null && c.mob.isValid() && c.mob.getWorld() == killer.getWorld()
-                && c.mob.getLocation().distanceSquared(killer.getLocation()) <= 1024)
-            grantExperience(killer, c.pet.id(), c.pet.growth().killXp());
+        Companion c = null;
+        var causing = e.getDamageSource().getCausingEntity();
+        if (causing != null) c = entities.get(causing.getUniqueId());
+        if (c == null) {
+            var killer = e.getEntity().getKiller();
+            if (killer != null) c = active.get(killer.getUniqueId());
+        }
+        if (c == null || !c.mob.isValid() || c.mob.getWorld() != c.owner.getWorld()
+                || c.mob.getLocation().distanceSquared(c.owner.getLocation()) > 1024) return;
+        grantExperience(c.owner, c.pet.id(), c.pet.growth().killXp());
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
@@ -587,12 +605,43 @@ public final class LiuPets extends JavaPlugin implements Listener, LiuPetsAPI {
         }
     }
 
+    private Entity combatant(Entity damager) {
+        if (damager instanceof Projectile projectile && projectile.getShooter() instanceof Entity shooter)
+            return shooter;
+        return damager;
+    }
+
+    private boolean validEnemy(Entity candidate, Player owner) {
+        return candidate instanceof Enemy enemy && enemy.isValid() && !enemy.isDead()
+                && !enemy.isInvulnerable() && enemy.getWorld() == owner.getWorld()
+                && !entities.containsKey(enemy.getUniqueId());
+    }
+
+    private void engage(Companion c, Entity candidate) {
+        if (c == null || !c.pet.combat().enabled() || !c.following || c.riding() || !c.mob.isValid()
+                || !validEnemy(candidate, c.owner)) return;
+        var enemy = (LivingEntity) candidate;
+        double range = c.pet.combat().range();
+        if (enemy.getLocation().distanceSquared(c.owner.getLocation()) > range * range) return;
+        c.fight.focus(enemy, tick);
+    }
+
     @EventHandler(ignoreCancelled = true) public void damage(EntityDamageEvent e) {
-        var c = entities.get(e.getEntity().getUniqueId());
-        if (c != null) c.fire("Damaged");
-        if (e instanceof EntityDamageByEntityEvent hit && hit.getDamager() instanceof Player p) {
+        var victimPet = entities.get(e.getEntity().getUniqueId());
+        if (victimPet != null) victimPet.fire("Damaged");
+        if (!(e instanceof EntityDamageByEntityEvent hit)) return;
+        var source = combatant(hit.getDamager());
+        if (victimPet != null && victimPet.pet.combat().defend()) engage(victimPet, source);
+        if (e.getEntity() instanceof Player owner) {
+            var c = active.get(owner.getUniqueId());
+            if (c != null && c.pet.combat().defend()) engage(c, source);
+        }
+        if (source instanceof Player p) {
             var attacker = active.get(p.getUniqueId());
-            if (attacker != null && attacker != c) attacker.fire("Attack");
+            if (attacker != null && attacker != victimPet && victimPet == null) {
+                engage(attacker, e.getEntity());
+                attacker.fire("Attack");
+            }
         }
     }
 

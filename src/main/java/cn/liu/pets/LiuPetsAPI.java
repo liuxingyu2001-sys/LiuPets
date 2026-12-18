@@ -10,7 +10,7 @@ public interface LiuPetsAPI {
     record Progress(int level, String name, int experience, int threshold, int nextThreshold, double maxHealth) {}
     Optional<Progress> progress(Player player, String id);
     boolean grantExperience(Player player, String id, int amount);
-    record ActivePet(UUID owner, UUID entity, PetInfo pet, double health, int bond, Progress progress, String displayName, boolean following, boolean riding) {}
+    record ActivePet(UUID owner, UUID entity, PetInfo pet, double health, int bond, Progress progress, String displayName, boolean following, boolean riding, boolean fighting) {}
 
     List<PetInfo> catalog();
     Optional<ActivePet> active(UUID owner);

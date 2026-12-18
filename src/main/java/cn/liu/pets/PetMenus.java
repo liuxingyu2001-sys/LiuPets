@@ -105,7 +105,7 @@ final class PetMenus implements Listener {
             var icon = items.icon(d);
             if (here) icon.editMeta(m -> m.setEnchantmentGlintOverride(true));
             menu.button(slot, icon, (plugin.favorite(p,d.id()) ? "§e★ " : "") + (here ? "§a◆ " : "§f") + plugin.displayName(p,d.id()), () -> details(p, d, index, 0, filter),
-                    here ? (current.riding() ? "§b骑乘中" : current.following() ? "§a正在跟随" : "§e原地待命") : plugin.requirement(p,d), "§c♥ §f" + (int)progress.maxHealth() + "   §eLv." + progress.level() + "   §d亲密度 §f" + plugin.affinity(p,d.id()),
+                    here ? (current.fighting() ? "§c战斗中" : current.riding() ? "§b骑乘中" : current.following() ? "§a正在跟随" : "§e原地待命") : plugin.requirement(p,d), "§c♥ §f" + (int)progress.maxHealth() + "   §eLv." + progress.level() + "   §d亲密度 §f" + plugin.affinity(p,d.id()),
                     "", "§e左键 §7查看详情", "§b右键 §7" + (here ? "收回" : "召唤"));
             menu.actions.put(slot + 54, () -> {
                 p.closeInventory();
@@ -131,13 +131,17 @@ final class PetMenus implements Listener {
         int filled = progress.nextThreshold() < 0 ? 10 : (int) (10L * (progress.experience() - progress.threshold())
                 / (progress.nextThreshold() - progress.threshold()));
         String meter = "§a" + "▰".repeat(filled) + "§8" + "▰".repeat(10-filled);
+        String status = here ? (c.fighting() ? "§c正在战斗" : c.riding() ? "§b骑乘中" : c.following() ? "§a正在跟随" : "§e原地待命")
+                : wait > 0 ? "§e休息中 · " + wait + " 秒" : "§7等待召唤";
         menu.button(11, new ItemStack(Material.EXPERIENCE_BOTTLE), "§eLv." + progress.level() + "  " + progress.name(), null,
                 meter, progress.nextThreshold() < 0 ? "§a已满级" : "§7经验 §f" + progress.experience() + " / " + progress.nextThreshold(),
                 "§7击败敌怪 §a+" + d.growth().killXp() + " §7经验");
         menu.button(15, new ItemStack(Material.CLOCK), "§b伙伴状态", null,
-                wait > 0 ? "§e休息中 · " + wait + " 秒" : here ? "§a正在跟随" : "§7等待召唤",
+                status,
                 plugin.requirement(p,d),
-                "§7每秒恢复 §c" + d.growth().stages().get(progress.level()-1).regeneration() + " ♥");
+                "§7每秒恢复 §c" + d.growth().stages().get(progress.level()-1).regeneration() + " ♥",
+                d.combat().enabled() ? "§c战斗协助 §f伤害 " + d.combat().damage() + " §7· §f范围 " + d.combat().range() + " 格"
+                        : "§7战斗协助 §8未启用");
         var lore = new ArrayList<>(d.description());
         if (!lore.isEmpty()) lore.add("");
         lore.add("§c♥ §f" + (here ? Math.ceil(c.health()) + " / " : "") + progress.maxHealth());

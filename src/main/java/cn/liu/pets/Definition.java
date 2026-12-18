@@ -10,10 +10,10 @@ record Definition(String id, String name, String permission, Class<? extends Mob
                   String model, boolean mountable, String mountType, String mountPermission,
                   Material icon, String customIcon, Integer modelData, List<String> description,
                    String food, String skill, int level, double health, double speed, double distance,
-                  double teleport, boolean invulnerable, Growth growth, Map<String,List<String>> skills,
-                  Map<Integer,List<String>> timers) {
+                  double teleport, boolean invulnerable, Combat combat, Growth growth,
+                  Map<String,List<String>> skills, Map<Integer,List<String>> timers) {
     static Definition load(File file, YamlConfiguration y) {
-        for (String section : List.of("Skills","Levels","Icon","Experience","mcMMO","Skills.Timer","Skills.Signals")) {
+        for (String section : List.of("Skills","Levels","Icon","Experience","mcMMO","Combat","Skills.Timer","Skills.Signals")) {
             if (y.contains(section) && !y.isConfigurationSection(section))
                 throw new IllegalArgumentException(section + " 应为配置段，请检查缩进");
         }
@@ -80,7 +80,7 @@ record Definition(String id, String name, String permission, Class<? extends Mob
                 y.getString("MountPermission", ""), icon, y.getString("Icon.CraftEngine", ""),
                 y.isInt("Icon.CustomModelData") ? y.getInt("Icon.CustomModelData") : null,
                 List.copyOf(y.getStringList("Icon.Description")), y.getString("Food", ""), skill, level, health, speed, distance, teleport,
-                y.getBoolean("Invulnerable"), Growth.load(y,id,health), skills, timers);
+                y.getBoolean("Invulnerable"), Combat.load(y), Growth.load(y,id,health), skills, timers);
     }
 
     boolean allowed(Player player) {
