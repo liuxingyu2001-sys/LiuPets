@@ -359,6 +359,7 @@ public final class PetService implements LiuPetsAPI {
     final Map<UUID,Companion> entities = new HashMap<>();
     Map<String,SkillPlan> plans = Map.of();
     CraftEngineItems items;
+    private List<String> lastConfigIssues = List.of();
     private List<Companion> roster = List.of();
     private boolean rosterChanged;
     long tick;
@@ -425,6 +426,7 @@ public final class PetService implements LiuPetsAPI {
 
     private void applyCatalog(PetCatalog catalog, CommandSender sender, boolean validate) {
         var loaded = catalog.resolve();
+        lastConfigIssues = List.copyOf(catalog.issues());
         if (!catalog.issues().isEmpty()) {
             catalog.issues().forEach(issue -> log.warning(issue));
             if (sender != null) {
@@ -492,6 +494,60 @@ public final class PetService implements LiuPetsAPI {
         } finally {
             clearing = false;
         }
+    }
+
+    public void doctor(CommandSender sender) {
+        int warnings = 0;
+        sender.sendMessage("§3✦ §bLiuPets Doctor §7· §f运行诊断");
+        sender.sendMessage("§7宠物配置 §f" + pets.size() + " §7份 §8· §7最近检查问题 §f" + lastConfigIssues.size());
+        if (pets.isEmpty()) {
+            warnings++;
+            sender.sendMessage("§c  - 没有加载到可用宠物配置，请检查 Pets 目录");
+        }
+        for (int i = 0; i < lastConfigIssues.size() && i < 3; i++) {
+            warnings++;
+            sender.sendMessage("§c  - 配置: " + lastConfigIssues.get(i));
+        }
+        if (lastConfigIssues.size() > 3) {
+            warnings++;
+            sender.sendMessage("§c  - 还有 " + (lastConfigIssues.size() - 3) + " 处配置问题，详见控制台");
+        }
+        boolean modelEngine = Bukkit.getPluginManager().isPluginEnabled("ModelEngine");
+        boolean mythicMobs = Bukkit.getPluginManager().isPluginEnabled("MythicMobs");
+        long modelPets = pets.values().stream()
+                .filter(d -> !d.growth().modelAt(d.growth().stages().size(), d.model()).isBlank()).count();
+        long mythicPets = pets.values().stream().filter(Definition::usesMythic).count();
+        if (modelPets > 0 && !modelEngine) {
+            warnings++;
+            sender.sendMessage("§c  - " + modelPets + " 个宠物需要 ModelEngine，但插件未启用");
+        }
+        if (mythicPets > 0 && !mythicMobs) {
+            warnings++;
+            sender.sendMessage("§c  - " + mythicPets + " 个宠物调用 MythicMobs 技能，但插件未启用");
+        }
+        sender.sendMessage("§7联动插件 §fModelEngine " + availability(modelEngine)
+                + " §8· §fMythicMobs " + availability(mythicMobs)
+                + " §8· §fCraftEngine " + availability(Bukkit.getPluginManager().isPluginEnabled("CraftEngine"))
+                + " §8· §fmcMMO " + availability(Bukkit.getPluginManager().isPluginEnabled("mcMMO"))
+                + " §8· §fPlaceholderAPI " + availability(Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")));
+        long modeled = active.values().stream().filter(c -> !c.modelId.isBlank()).count();
+        long mythicActive = active.values().stream().filter(c -> c.mythicAttached).count();
+        sender.sendMessage("§7运行伙伴 §f" + active.size() + " §7只 §8· §fModelEngine 外观 §f" + modeled
+                + " §8· §fMythic 战斗上下文 §f" + mythicActive + " §8· §f需求模型/MM 的配置 §f"
+                + modelPets + "/" + mythicPets);
+        sender.sendMessage("§7存储后端 §f" + data.backendName() + " §8· §7配置类型 §f" + data.configuredType());
+        if (!data.lastIssue().isBlank()) {
+            warnings++;
+            sender.sendMessage("§c  - 存储: " + data.lastIssue());
+        } else {
+            sender.sendMessage("§a  - 存储当前可用");
+        }
+        sender.sendMessage(warnings == 0 ? "§a诊断完成：未发现阻塞问题"
+                : "§e诊断完成：发现 " + warnings + " 项需要处理");
+    }
+
+    private static String availability(boolean enabled) {
+        return enabled ? "§a已启用" : "§8未启用";
     }
 
     void remove(Player p, String reason) {

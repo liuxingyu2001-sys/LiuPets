@@ -31,6 +31,8 @@ public final class PetCommand implements TabExecutor {
         } else if (args.length == 1 && (args[0].equalsIgnoreCase("reload") || args[0].equalsIgnoreCase("validate"))
                 && sender.hasPermission("liupets.admin")) {
             service.reloadConfig(sender, args[0].equalsIgnoreCase("validate"));
+        } else if (args.length == 1 && args[0].equalsIgnoreCase("doctor") && sender.hasPermission("liupets.admin")) {
+            service.doctor(sender);
         } else if (sender instanceof Player player) {
             var active = api.active(player.getUniqueId()).orElse(null);
             if (args.length == 0) api.openMenu(player);
@@ -87,6 +89,7 @@ public final class PetCommand implements TabExecutor {
         if (!sender.hasPermission("liupets.admin")) return;
         sender.sendMessage("§e管理指令");
         sender.sendMessage("§b/pets validate §7· 检查配置  §b/pets reload §7· 应用配置");
+        sender.sendMessage("§b/pets doctor §7· 诊断配置、联动插件与存储状态");
         sender.sendMessage("§b/pets unlock|lock <玩家> <ID> §7· 发放或撤销直接授权");
         sender.sendMessage("§b/pets xp <玩家> <ID> <数量> §7· 发放经验");
         sender.sendMessage("§b/pets check <玩家> <ID> §7· 查看授权、条件与成长");
@@ -103,6 +106,7 @@ public final class PetCommand implements TabExecutor {
             if (admin) {
                 choices.add("reload");
                 choices.add("validate");
+                choices.add("doctor");
                 choices.addAll(RewardCommand.COMMANDS);
             }
         } else if (admin && RewardCommand.COMMANDS.contains(args[0].toLowerCase(Locale.ROOT))) {

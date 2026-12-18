@@ -27,6 +27,8 @@ public final class PetDataStore {
     private final Map<UUID, Map<String, PetRecord>> profiles = new HashMap<>();
     private MySqlPetStore shared;
     private long lastWriteWarning;
+    private String configuredType = "pdc";
+    private String lastIssue = "";
 
     public PetDataStore(Plugin plugin) {
         this.plugin = plugin;
@@ -45,12 +47,15 @@ public final class PetDataStore {
         }
         YamlConfiguration config = YamlConfiguration.loadConfiguration(file);
         String type = config.getString("storage.type", "pdc").trim().toLowerCase(Locale.ROOT);
+        configuredType = type;
+        lastIssue = "";
         if (type.equals("pdc")) {
             closeShared();
             profiles.clear();
             return true;
         }
         if (!type.equals("mysql")) {
+            lastIssue = "storage.type 只能是 pdc 或 mysql，当前为 " + type;
             plugin.getLogger().warning("storage.type 只能是 pdc 或 mysql，当前为 " + type + "，保留原存储方式");
             return false;
         }
@@ -71,9 +76,22 @@ public final class PetDataStore {
             plugin.getLogger().info("已启用 MySQL 共享伙伴数据");
             return true;
         } catch (SQLException e) {
+            lastIssue = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
             plugin.getLogger().warning("MySQL 共享存储不可用，保留原存储方式: " + e.getMessage());
             return false;
         }
+    }
+
+    public String backendName() {
+        return shared == null ? "PDC" : "MySQL";
+    }
+
+    public String configuredType() {
+        return configuredType;
+    }
+
+    public String lastIssue() {
+        return lastIssue == null ? "" : lastIssue;
     }
 
     /** Loads a joining player's cloud profile, importing existing PDC values on first use. */

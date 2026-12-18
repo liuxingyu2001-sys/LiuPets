@@ -53,10 +53,18 @@ public final class RewardCommand {
                     yield "经验必须为正整数";
                 }
             }
-            default -> "永久授权 " + (api.granted(player,id) ? "有" : "无")
-                    + "  归属 " + (api.owned(player,id) ? "已解锁" : "未解锁")
-                    + "  召唤条件 " + (api.available(player,id) ? "满足" : "未满足")
-                    + "  Lv." + progress.get().level() + "  经验 " + progress.get().experience();
+            default -> {
+                var active = api.active(player.getUniqueId()).orElse(null);
+                boolean here = active != null && active.pet().id().equals(id);
+                String model = here ? api.currentModel(active.entity()) : "";
+                yield "永久授权 " + (api.granted(player,id) ? "有" : "无")
+                        + "  归属 " + (api.owned(player,id) ? "已解锁" : "未解锁")
+                        + "  召唤条件 " + (api.available(player,id) ? "满足" : "未满足")
+                        + "  Lv." + progress.get().level() + "  经验 " + progress.get().experience()
+                        + "  亲密度 " + api.affinity(player,id)
+                        + "  外观 " + (here ? (model.isBlank() ? "原版" : model) : "未召唤")
+                        + "  战斗 " + (here && active.fighting() ? "是" : "否");
+            }
         };
         sender.sendMessage("§b" + player.getName() + " §7· §f" + id + " §7· §e" + result);
         return true;
