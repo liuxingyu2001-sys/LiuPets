@@ -97,6 +97,16 @@ public final class PetListener implements Listener {
         }
         var source = hit.getDamageSource().getCausingEntity();
         if (source == null) source = service.combatant(hit.getDamager());
+        // MythicMobs AoE and other external effects may produce damage from a companion. Only its
+        // selected, PvP-eligible player target may be hurt; bystanders and the owner stay protected.
+        var damagePet = service.entities.get(hit.getDamager().getUniqueId());
+        if (damagePet == null && source != null) damagePet = service.entities.get(source.getUniqueId());
+        if (damagePet != null && event.getEntity() instanceof Player victim
+                && (damagePet.fight.target() != victim
+                || !CompanionCombat.eligibleTarget(victim, damagePet.owner, damagePet.pet.combat()))) {
+            event.setCancelled(true);
+            return;
+        }
         // Pet health belongs to combat with enemies, not to the owner's own swings or projectiles.
         if (victimPet != null && source == victimPet.owner) {
             event.setCancelled(true);

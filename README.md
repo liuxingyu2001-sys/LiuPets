@@ -132,7 +132,7 @@ Skills:
 
 删除 Model 行即可使用原版外观。模型资源由 ModelEngine 加载。Entity 必须是可生成的 Mob，建议使用温和生物。插件移除默认 AI，使用 Paper 寻路跟随。Distance 和 TeleportDistance 单位为格。被地形挡住且约 3 秒没有进展时，伙伴会带粒子与音效传送到主人身边，避免永久走失。
 
-动作可以是单个字符串或列表。hearts 显示粒子，heal:数值 治疗主人，mm:技能名 或裸技能名调用现有 MM 技能。施法者是宠物实体。Attack 由主人直接攻击触发，RangedAttack 由 RANGER 伙伴的自动射击触发，Damaged 由宠物受伤触发，Interact 由主人左键或潜行右键触发（普通右键只打开面板），Despawn 仅手动收回时触发。Timer 使用 tick 周期。依赖 MM 生物专属变量、仇恨、主人或目标的技能需要调整。技能调用失败会在日志中提示一次。
+动作可以是单个字符串或列表。hearts 显示粒子，heal:数值 治疗主人，mm:技能名 或裸技能名调用现有 MM 技能。`random:分支1,分支2,...` 每次触发随机选择一个分支，例如 `random:heal:2,heal:3` 或 Hana 的四个战斗技能轮换。施法者是宠物实体。Attack 由主人直接攻击触发，RangedAttack 由 RANGER 伙伴的自动射击触发，Damaged 由宠物受伤触发，Interact 由主人左键或潜行右键触发（普通右键只打开面板），Despawn 仅手动收回时触发。Timer 使用 tick 周期。依赖 MM 生物专属变量、仇恨、主人或目标的技能需要调整。技能调用失败会在日志中提示一次。
 
 `Role` 可选 `GUARD`、`HUNTER`、`RANGER`、`SUPPORT`、`MOUNT`，缺省 `HUNTER`。当前已实现 `GUARD`（在主人 6 格内接敌）、`HUNTER`（在 `Range` 内近战追击）和 `RANGER`（保持 `PreferredDistance`、触发 `RangedAttack`，未配置时使用基础远程伤害，不贴脸近战）；`SUPPORT` 和 `MOUNT` 目前仍走基础近战控制器，等待后续角色实现。
 
@@ -161,9 +161,9 @@ MythicMobs 5.14 可用时，LiuPets 会注册旧 MCPets/Hana 宠物技能使用�
 - `<pet.damagemodifier>`：返回该伙伴当前配置的 `Combat.Damage`，供 Hana 等技能按伙伴攻击力缩放。
 - `@PetOwner`：解析为当前宠物的在线主人，供治疗、增益或只作用于主人的技能使用。
 
-伙伴召唤时还会注册为轻量 MythicMobs ActiveMob，并把当前战斗目标同步给 MythicMobs，因此 `@target`、`incombat`、`offgcd` 等原 Hana 技能条件可以按 LiuPets 的实际目标工作；同时写入主人关系，让原技能的 `ignore=owner` 过滤生效，收回、击倒和换宠时会注销，不把伙伴永久交给 MythicMobs 的独立 AI。隔离测试服用真实 MythicMobs 5.14 与 ModelEngine R4.1 验证过：`Model: hana` 能加载并关闭 `Hana.bbmodel`；`<pet.damagemodifier>` 和 `@PetOwner` 能让测试技能治疗主人；`@target` 能把伤害打到 LiuPets 选择的目标；真实的 `Pet_Hana_Skill_Heal` 能通过原条件把主人从 10 治疗到 20；范围伤害技能不会伤到主人但仍会伤到敌人（探针 16/16）。
+伙伴召唤时还会注册为轻量 MythicMobs ActiveMob，并把当前战斗目标同步给 MythicMobs，因此 `@target`、`incombat`、`offgcd` 等原 Hana 技能条件可以按 LiuPets 的实际目标工作；同时写入主人关系，让原技能的 `ignore=owner` 过滤生效，收回、击倒和换宠时会注销，不把伙伴永久交给 MythicMobs 的独立 AI。隔离测试服用真实 MythicMobs 5.14 与 ModelEngine R4.1 验证过：`Model: hana` 能加载并关闭 `Hana.bbmodel`；`<pet.damagemodifier>` 和 `@PetOwner` 能让测试技能治疗主人；`@target` 能把伤害打到 LiuPets 选择的目标；真实的 `Pet_Hana_Skill_Heal` 能通过原条件把主人从 10 治疗到 20；真实的 `Pet_Hana_Skill_Sword` 三段连击从 100 打到 78.34 并执行 state 动画链无报错；范围伤害技能不会伤到主人或旁观玩家但仍会伤到敌人（探针 22/22）。
 
-尚未逐一完成 Sword、Magicsmash、Explode、Leap、Dodge、Interact 等完整 Hana 技能组与状态动画验收；不要直接把旧版 `rpg_pet_hana.yml` 里的 MythicMob 整个当作新版宠物实体使用，新版实体、跟随和冷却由 LiuPets 管理，MythicMobs 只负责技能表现。
+尚未逐一完成 Magicsmash、Explode、Leap、Dodge、Interact 等 Hana 技能验收和完整配置迁移；不要直接把旧版 `rpg_pet_hana.yml` 里的 MythicMob 整个当作新版宠物实体使用，新版实体、跟随和冷却由 LiuPets 管理，MythicMobs 只负责技能表现。
 
 ## ModelEngine 坐骑
 
@@ -200,6 +200,7 @@ Combat:
 - Defend 默认 true。启用后，主人或伙伴被敌对生物攻击时，伙伴会反击攻击者；设为 false 后，只在主人攻击可攻击目标时协助。玩家射出的弹射物也按该玩家攻击处理。
 - Pvp 默认 ASSIST，可选 OFF、DEFEND、ASSIST，且仍受世界 PvP 开关限制。OFF：不把玩家设为战斗目标，并取消其他玩家来源的伙伴伤害；DEFEND：只有主人或伙伴被玩家攻击时才反击；ASSIST：另外会在主人主动攻击玩家时协战。YAML 会把未加引号的 `OFF` 读成布尔值 false，插件同样按 OFF 处理；`ASSIST`、`DEFEND` 建议保持大写或加引号。
 - 主人不能伤害自己的伙伴：近战、横扫和主人射出的弹射物都会被拦截，不扣生命，也不会触发 `Damaged`。在开启 PvP 的世界中，`Pvp: OFF` 会取消其他玩家对伙伴的伤害；默认 `ASSIST` 和 `DEFEND` 允许其他玩家伤害伙伴，伙伴会按策略反击。需要完全免疫常规伤害时可设置 `Invulnerable: true`。
+- 伙伴造成的玩家伤害同样受目标控制：只有当前战斗目标且符合 PvP 策略的玩家才会受伤；其他围观玩家和主人会被拦截，即使 MythicMobs 的范围技能覆盖了他们也不会误伤。
 
 伙伴不会主动攻击没有参战的玩家，也不会把盔甲架或其他 LiuPets 伙伴当作目标。普通情况下它协助攻击 Bukkit Enemy；开启 PvP 的世界中，其他玩家攻击主人或伙伴、或主人攻击其他玩家时，该玩家会成为协战或反击目标。PvP 关闭的世界中，其他玩家对伙伴的玩家来源伤害会被取消，伙伴也不会把玩家设为目标。目标来自实际发生的伤害事件，不扫描周围实体。主人再次攻击会刷新目标；目标死亡、离开范围、切换世界，或 8 秒内既未被再次指定也未被伙伴命中时，伙伴会停止追击并恢复跟随。待命、召回、骑乘、收回和主人死亡都会结束当前战斗。
 

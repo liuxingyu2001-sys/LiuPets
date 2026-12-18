@@ -8,6 +8,7 @@ import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
 
 import java.util.*;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.logging.Logger;
 
 /** Compiled once per definition and shared by its active companions. */
@@ -54,6 +55,16 @@ final class SkillPlan {
                 actions.add((mob, owner, target) -> {
                     if (!owner.isDead()) owner.setHealth(Math.min(owner.getMaxHealth(), owner.getHealth() + amount));
                 });
+            } else if (name.startsWith("random:")) {
+                var branches = Arrays.stream(name.substring(7).split(","))
+                        .map(String::trim).filter(branch -> !branch.isEmpty())
+                        .map(branch -> compile(List.of(branch))).filter(branch -> !branch.isEmpty()).toList();
+                if (!branches.isEmpty()) {
+                    actions.add((mob, owner, target) -> {
+                        var branch = branches.get(ThreadLocalRandom.current().nextInt(branches.size()));
+                        for (Action action : branch) action.execute(mob, owner, target);
+                    });
+                }
             } else if (mythic.available()) {
                 String id = name.startsWith("mm:") ? name.substring(3) : name;
                 actions.add((mob, owner, target) -> {
