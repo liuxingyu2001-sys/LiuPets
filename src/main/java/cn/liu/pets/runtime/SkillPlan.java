@@ -19,6 +19,7 @@ final class SkillPlan {
     private record Timer(int period, List<Action> actions) {}
 
     private final Map<String,List<Action>> events = new HashMap<>();
+    private final Map<String,Integer> cooldowns = new HashMap<>();
     private final List<Timer> timers = new ArrayList<>();
     private final Set<String> failures = new HashSet<>();
     private final Logger log;
@@ -29,9 +30,12 @@ final class SkillPlan {
         this.log = log;
         this.mythic = mythic;
         petId = pet.id();
-        pet.skills().forEach((key, names) -> events.put(key, compile(names)));
-        pet.timers().forEach((period, names) -> {
-            var actions = compile(names);
+        pet.skills().forEach((key, skill) -> {
+            events.put(key, compile(skill.actions()));
+            cooldowns.put(key, skill.hasExplicitCooldown() ? skill.cooldown() : (key.startsWith("Signals.") ? 20 : 0));
+        });
+        pet.timers().forEach((period, skill) -> {
+            var actions = compile(skill.actions());
             if (!actions.isEmpty()) timers.add(new Timer(period, actions));
         });
     }
@@ -61,6 +65,7 @@ final class SkillPlan {
     }
 
     boolean enabled(String key) { return !events.getOrDefault(key,List.of()).isEmpty(); }
+    int cooldown(String key) { return cooldowns.getOrDefault(key, 0); }
     boolean hasTimers() { return !timers.isEmpty(); }
 
     void tick(long age, Mob mob, Player owner) {

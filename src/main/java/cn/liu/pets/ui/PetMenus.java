@@ -183,6 +183,13 @@ public final class PetMenus implements Listener {
         for (int i = 0; i < 7 && i + skillPage * 7 < signals.size(); i++) {
             String key = signals.get(i + skillPage * 7);
             String signal = key.substring(8);
+            long remaining = plugin.skillCooldownRemaining(p, signal);
+            int totalCooldown = plugin.skillCooldownTicks(p, signal);
+            var skillLore = new ArrayList<String>();
+            skillLore.add("§e点击施放");
+            if (remaining > 0) skillLore.add("§c冷却中 · 剩余 §f" + Text.number(remaining / 20.0) + " §c秒");
+            else skillLore.add(totalCooldown > 0
+                    ? "§7冷却 §f" + Text.number(totalCooldown / 20.0) + " §7秒" : "§7无冷却");
             menu.button(28 + i, new ItemStack(Material.AMETHYST_SHARD), "§d✦ " + signal, () -> {
                     if (!stillActive(p, c)) {
                         open(p, 0);
@@ -192,10 +199,9 @@ public final class PetMenus implements Listener {
                         p.closeInventory();
                         p.playSound(p.getLocation(), "entity.experience_orb.pickup", 0.7f, 1.3f);
                     } else {
-                        p.sendMessage("§e技能冷却中或暂不可用");
                         companion(p, petId, skillPage);
                     }
-                }, "§e点击施放", "§7手动技能共享 §f1 秒 §7冷却");
+                }, skillLore.toArray(String[]::new));
         }
         if (signals.isEmpty()) menu.button(31, new ItemStack(Material.GRAY_DYE), "§8暂无手动技能", null,
                 "§7可在伙伴详情的技能页查看说明");
@@ -443,12 +449,24 @@ public final class PetMenus implements Listener {
         var signals = d.skills().keySet().stream().filter(k -> k.startsWith("Signals.")).toList();
         for (int i = 0; i < 7 && i + skillsPage * 7 < signals.size(); i++) {
             String key = signals.get(i + skillsPage * 7);
+            String signal = key.substring(8);
+            long remaining = here ? plugin.skillCooldownRemaining(p, signal) : 0L;
+            int totalCooldown = plugin.skillCooldownTicks(p, signal);
+            var skillLore = new ArrayList<String>();
+            if (here) {
+                skillLore.add("§e点击施放");
+                if (remaining > 0) skillLore.add("§c冷却中 · 剩余 §f" + Text.number(remaining / 20.0) + " §c秒");
+                else skillLore.add(totalCooldown > 0
+                        ? "§7冷却 §f" + Text.number(totalCooldown / 20.0) + " §7秒" : "§7无冷却");
+            } else {
+                skillLore.add(owned ? "§7召唤后可用" : "§c解锁后可用");
+            }
             menu.button(28+i, new ItemStack(Material.AMETHYST_SHARD), "§d✦ " + key.substring(8), () -> {
                 if (here && stillActive(p,c)) {
                     p.closeInventory();
-                    if (!plugin.cast(p,key.substring(8))) p.sendMessage("§e技能冷却中或暂不可用");
+                    plugin.cast(p, signal);
                 } else p.sendMessage(owned ? "§e请先召唤该伙伴并等待技能冷却" : "§c该伙伴尚未解锁");
-            }, here ? "§e点击施放 §8· §71 秒冷却" : owned ? "§7召唤后可用" : "§c解锁后可用");
+            }, skillLore.toArray(String[]::new));
         }
         if (skillsPage > 0) menu.button(46,new ItemStack(Material.ARROW),"§b上一组技能",()->details(p,d,page,skillsPage-1,filter));
         if (signals.size() > (skillsPage+1)*7) menu.button(52,new ItemStack(Material.ARROW),"§b下一组技能",()->details(p,d,page,skillsPage+1,filter));

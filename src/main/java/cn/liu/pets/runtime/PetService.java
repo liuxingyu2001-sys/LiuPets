@@ -8,6 +8,7 @@ import cn.liu.pets.integration.*;
 import cn.liu.pets.model.*;
 import cn.liu.pets.storage.PetDataStore;
 import cn.liu.pets.ui.PetMenus;
+import cn.liu.pets.util.Text;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.*;
@@ -207,12 +208,57 @@ public final class PetService implements LiuPetsAPI {
 
     public boolean cast(Player player, String signal) {
         var c = active.get(player.getUniqueId());
-        if (c == null || tick < c.nextCast || c.casting || !c.plan.enabled("Signals." + signal)
-                || !available(player,c.pet.id())) return false;
-        c.nextCast = tick + 20;
-        c.fire("Signals." + signal);
+        if (c == null) return false;
+        String key = "Signals." + signal;
+        if (!c.plan.enabled(key)) return false;
+        long remaining = c.cooldownRemaining(key);
+        if (remaining > 0) {
+            player.sendActionBar(Component.text("✦ " + signal + " 冷却中 · 剩余 "
+                    + Text.number(remaining / 20.0) + " 秒", NamedTextColor.YELLOW));
+            return false;
+        }
+        if (c.casting) {
+            player.sendActionBar(Component.text("伙伴正在施放其他技能，请稍候", NamedTextColor.YELLOW));
+            return false;
+        }
+        if (!available(player, c.pet.id())) {
+            player.sendActionBar(Component.text("伙伴当前不可用", NamedTextColor.RED));
+            return false;
+        }
+        if (!c.fire(key)) {
+            player.sendActionBar(Component.text("技能暂时无法施放", NamedTextColor.YELLOW));
+            return false;
+        }
         publish(player,Action.SKILL,c.pet,null,signal);
+        int cooldown = c.plan.cooldown(key);
+        player.sendActionBar(cooldown > 0
+                ? Component.text("✦ " + signal + " 已施放 · 冷却 " + Text.number(cooldown / 20.0) + " 秒",
+                        NamedTextColor.AQUA)
+                : Component.text("✦ " + signal + " 已施放", NamedTextColor.AQUA));
         return true;
+    }
+
+    public long skillCooldownRemaining(Player player, String signal) {
+        var c = active.get(player.getUniqueId());
+        return c == null ? 0L : c.cooldownRemaining("Signals." + signal);
+    }
+
+    public int skillCooldownTicks(Player player, String signal) {
+        var c = active.get(player.getUniqueId());
+        return c == null ? 0 : c.plan.cooldown("Signals." + signal);
+    }
+
+    /** Shared path for left-click and shift-right-click interaction skills. */
+    boolean useInteract(Companion c) {
+        String key = "Interact";
+        if (!c.plan.enabled(key)) return false;
+        long remaining = c.cooldownRemaining(key);
+        if (remaining > 0) {
+            c.owner.sendActionBar(Component.text("✦ 互动技能冷却中 · 剩余 "
+                    + Text.number(remaining / 20.0) + " 秒", NamedTextColor.YELLOW));
+            return false;
+        }
+        return c.fire(key);
     }
 
     public int affinity(Player player, String id) {

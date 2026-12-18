@@ -6,6 +6,9 @@ import cn.liu.pets.model.PetModel;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
 
+import java.util.HashMap;
+import java.util.Map;
+
 /** Mutable state for one player's currently summoned companion. */
 final class Companion {
     private final PetService service;
@@ -19,10 +22,10 @@ final class Companion {
     String name;
     boolean following = true;
     long nextRecall;
-    long nextCast;
     long nextInteract;
     SkillPlan plan;
     boolean casting;
+    private final Map<String,Long> cooldownUntil = new HashMap<>();
     final CompanionCombat fight = new CompanionCombat();
     final FollowKeeper follow = new FollowKeeper();
 
@@ -42,14 +45,21 @@ final class Companion {
         return pet.mountable() && model.riding(owner);
     }
 
-    void fire(String key) {
-        if (casting || !plan.enabled(key)) return;
+    long cooldownRemaining(String key) {
+        return Math.max(0L, cooldownUntil.getOrDefault(key, 0L) - service.tick);
+    }
+
+    boolean fire(String key) {
+        if (casting || !plan.enabled(key) || cooldownRemaining(key) > 0) return false;
+        int cooldown = plan.cooldown(key);
+        if (cooldown > 0) cooldownUntil.put(key, service.tick + cooldown);
         casting = true;
         try {
             plan.fire(key, mob, owner);
         } finally {
             casting = false;
         }
+        return true;
     }
 
     void update() {

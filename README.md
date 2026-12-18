@@ -53,7 +53,7 @@ cn.liu.pets
 请在单独的测试服加载。新旧插件同名，不能共存，也不要让新版直接读取旧版数据目录。首次加载生成 plugins/LiuPets/Pets/fox.yml。复制该文件并改 Id 即可新增宠物，子目录也会读取。每位玩家同时召唤一只，下线或该宠物定义被修改或删除时收回。检查配置、加载失败或定义未改变时保留当前伙伴。右键自己的伙伴会打开专属交互面板，左键或潜行右键可触发互动技能。
 
 - /pets 打开菜单，/pets help 查看游戏内指令说明。/pets spawn fox 召唤，/pets revoke 收回。
-- /pets skill 列出当前宠物技能。/pets skill 治疗 为主人恢复 4 点生命。手动技能共用 20 tick 冷却。
+- /pets skill 列出当前宠物技能。/pets skill 治疗 为主人恢复 4 点生命。技能冷却按“伙伴 + 技能”独立计算；未写 Cooldown 的旧 Signals 技能沿用 20 tick 默认冷却。
 - /pets validate 仅检查配置格式，/pets reload 检查通过后应用配置。两个命令都需要 liupets.admin。普通玩家默认拥有 liupets.use。Permission 留空即可公开。
 
 ### 修改配置的流程
@@ -123,6 +123,24 @@ Skills:
 删除 Model 行即可使用原版外观。模型资源由 ModelEngine 加载。Entity 必须是可生成的 Mob，建议使用温和生物。插件移除默认 AI，使用 Paper 寻路跟随。Distance 和 TeleportDistance 单位为格。被地形挡住且约 3 秒没有进展时，伙伴会带粒子与音效传送到主人身边，避免永久走失。
 
 动作可以是单个字符串或列表。hearts 显示粒子，heal:数值 治疗主人，mm:技能名 或裸技能名调用现有 MM 技能。施法者是宠物实体。Attack 由主人直接攻击触发，Damaged 由宠物受伤触发，Interact 由主人左键或潜行右键触发（普通右键只打开面板），Despawn 仅手动收回时触发。Timer 使用 tick 周期。依赖 MM 生物专属变量、仇恨、主人或目标的技能需要调整。技能调用失败会在日志中提示一次。
+
+每个触发或信号也可以写成配置对象，从而单独设置冷却：
+
+```yaml
+Skills:
+  Interact:
+    Actions: [heal:4]
+    Cooldown: 60
+  Signals:
+    治疗:
+      Actions: [heal:4]
+      Cooldown: 200
+    星辉:
+      Actions: [heal:2]
+      Cooldown: 100
+```
+
+`Cooldown` 单位为 tick，0 表示无冷却；省略时手动 `Signals` 沿用 20 tick，其他触发默认 0。不同技能各自冷却、互不阻塞，同一技能的左键、潜行右键、菜单和 `/pets skill` 共用冷却。冷却或施放失败会在 action bar 提示剩余秒数/原因；技能菜单的 Lore 会显示实时剩余冷却。旧的字符串/列表写法继续有效。
 
 ## ModelEngine 坐骑
 

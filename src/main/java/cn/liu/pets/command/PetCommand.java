@@ -66,7 +66,7 @@ public final class PetCommand implements TabExecutor {
                 else if (args.length != 2 || !active.pet().signals().contains(args[1]))
                     player.sendMessage(active.pet().signals().isEmpty() ? "§7该伙伴没有手动技能"
                             : "§e可用技能 §f" + String.join("§7、§f", active.pet().signals()));
-                else if (!api.cast(player, args[1])) player.sendMessage("§e技能冷却中或暂不可用");
+                else api.cast(player, args[1]);
             } else player.sendMessage("§e未知指令，输入 §b/pets help §e查看用法");
         }
         return true;

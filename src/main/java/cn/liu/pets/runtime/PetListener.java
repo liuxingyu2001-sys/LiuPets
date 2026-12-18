@@ -75,7 +75,7 @@ public final class PetListener implements Listener {
             return;
         }
         if (c.owner.isSneaking()) {
-            c.fire("Interact");
+            service.useInteract(c);
             return;
         }
         if (service.active.get(c.owner.getUniqueId()) == c) service.menus.companion(c.owner, c.pet.id(), 0);
@@ -103,7 +103,7 @@ public final class PetListener implements Listener {
             if (event.getCause() == EntityDamageEvent.DamageCause.ENTITY_ATTACK
                     && hit.getDamager() == victimPet.owner && service.tick >= victimPet.nextInteract) {
                 victimPet.nextInteract = service.tick + 5;
-                victimPet.fire("Interact");
+                service.useInteract(victimPet);
             }
             return;
         }
