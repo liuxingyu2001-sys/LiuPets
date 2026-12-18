@@ -43,7 +43,7 @@ cn.liu.pets
 ├─ ui/                   PetMenus、PetMenu；菜单、按钮、槽位和展示
 ├─ model/                PetModel 接口与 ModelEngineModel 实现
 ├─ integration/          CraftEngineItems、MythicSkills、LevelGate、PetPlaceholders
-├─ storage/              PetDataStore：玩家 PDC 的唯一读写入口
+├─ storage/              PetDataStore 门面、MySqlPetStore 共享库、PetRecord、PDC 回退/迁移
 └─ util/                 Text：中文进度条与数字格式化
 ```
 
@@ -53,10 +53,11 @@ cn.liu.pets
 
 - **线程**：所有 Bukkit 实体、物品、PDC、菜单和调度器修改都回到主线程。只有 `PetCatalog.read` 的 YAML 遍历读取放到异步，读取结果回主线程应用（见 `PetService.reloadConfig`）。生成宠物卡片等可能变慢的工作也要避免卡主线程。
 - **战斗**：`CompanionCombat` 是事件驱动的，只处理实际发生的伤害事件，不扫描周围实体。`Combat.DEFAULTS` 是 `enabled=true, defend=true, damage=2, range=12, cooldown=30`；未写 `Combat` 节点也默认协战，只有显式 `Enabled: false` 才关闭。保持“主人/伙伴受击反击、主人攻击协助”的现有行为。主人自己的近战和其弹射物不能伤害自己的伙伴（在触发 `Damaged` 前取消），但怪物和环境伤害仍要正常生效；不要用全宠物无敌来代替这项保护。开启 PvP 的世界里，其他玩家可以伤害伙伴，伙伴也会在主人或伙伴被该玩家攻击、或主人攻击该玩家时反击/协战；PvP 关闭的世界中要取消其他玩家对伙伴的玩家来源伤害，且不把玩家设为目标。未参战的玩家不能被宠物主动攻击；目标有效性每 tick 复查（PvP 标志、游戏模式、世界、距离）。
-- **装备与亡灵**：僵尸、骷髅射手及其原版变种（`Zombie` / `AbstractSkeleton`）支持四件原版盔甲，不能用 Bukkit `canUseEquipmentSlot` 作为“能渲染盔甲”的充分条件（实测狐狸也返回 true）。装备统一经 `PetService`，PDC 存储集中在 `PetDataStore` 的 `armor_<slot>_` 键；收回/死亡/卸载前保存实体当前装备，再次召唤穿回，不能把装备作为普通掉落。装备变更必须保留 ItemStack 元数据与数量守恒（换装退回旧件，背包满是掉落，不能复制或吞掉）。这些亡灵伙伴召唤时关闭白天自燃（`setShouldBurnInDay(false)`），但火/岩浆伤害照旧。
+- **击倒与休养**：致命伤害不能触发伙伴永久死亡/掉落。`PetListener.damage` 在 `Damaged` 技能执行后检查是否仍未被取消且 `getFinalDamage() >= health`，此时取消伤害并调用 `PetService.downed`：下坐骑、写入休养截止时间、中文提示/音效/粒子、保存装备并 `remove(...,"DOWNED")`。`PetListener.death` 仅作异常兜底。休养秒数取当前等级 `Cooldowns.Respawn`，到时可重新召唤，不能丢掉装备或成长。
+- **装备与亡灵**：僵尸、骷髅射手及其原版变种（`Zombie` / `AbstractSkeleton`）支持四件原版盔甲，不能用 Bukkit `canUseEquipmentSlot` 作为“能渲染盔甲”的充分条件（实测狐狸也返回 true）。装备统一经 `PetService`，存储集中在 `PetDataStore`；收回/击倒/卸载前保存实体当前装备，再次召唤穿回，不能把装备作为普通掉落。装备变更必须保留 ItemStack 元数据与数量守恒（换装退回旧件，背包满是掉落，不能复制或吞掉）。这些亡灵伙伴召唤时关闭白天自燃（`setShouldBurnInDay(false)`），但火/岩浆伤害照旧。
 - **跟随**：`FollowKeeper` 约每 5 tick 重算路径，远离时加速，约 80 tick 没有进展时以粒子和音效传送到主人身边。待命、召回、骑乘、战斗结束等状态切换必须让它正确停下/恢复，避免与寻路争抢实体控制。
 - **配置重载**：校验先异步读文件，通过后在主线程应用；目录为空或有错误时保留旧目录/旧宠物。只有对应定义实际改变或被删除时才收回该活跃伙伴。修改/新增资源默认配置不会自动覆盖正式服已有文件，交付时要写清迁移或手工调整步骤。
-- **存储**：所有 PDC key 与读写都集中在 `PetDataStore`，Xp/亲密度/收藏/直接授权/改名/复活时间按宠物 ID 的 UUID 派生。为兼容旧数据，不要随意改已有前缀（如 `name_xp_`、`xp_`、`bond_`、`favorite_xp_`、`grant_xp_`、`respawn_xp_`）。数据在玩家 PDC 内，不跨服同步；改名显示名不应改宠物 ID。
+- **存储**：`PetDataStore` 是唯一入口；默认 `storage.yml: pdc` 直接使用玩家 PDC，`mysql` 模式下按 UUID 缓存全部宠物记录并写穿 MySQL `liupets_` 前缀表（schema 在 `MySqlPetStore` 自动创建）。玩家加入时 `PetDataStore.load` 载入共享记录；若该玩家在共享库无任何记录，会把当前 PDC 值导入 MySQL 且不删 PDC。`.dsh/release.yml` 只部署 jar；生产启用 MySQL 需同步三台服务器的 `plugins/LiuPets/storage.yml` 并确保库存在，**不要把真实密码提交进仓库**。保留 PDC key 前缀（`name_xp_`、`xp_`、`bond_`、`favorite_xp_`、`grant_xp_`、`respawn_xp_`、`armor_<slot>_`）；MySQL 的 `pet_id` 使用 `utf8mb4_bin` 以保持 ID 大小写。连接失败要保留旧存储方式并记录警告；`/pets reload` 重连并重载在线玩家档案。
 - **可选联动**：先检查插件存在再注册/调用，失败要降级而不是抛到启动流程。ModelEngine 不可用时允许原版模型。CraftEngine 物品解析优先于原版 Material，失败回退不能导致菜单打不开。
 - **外部 API**：`LiuPetsAPI` 与 `PetChangeEvent` 的公开包名是 `cn.liu.pets.api.*`，通过 ServicesManager 注册。新增 API 时同步更新 README 的“Bukkit 服务/事件”；不要无必要破坏已有签名。
 

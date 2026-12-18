@@ -8,6 +8,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.EquipmentSlot;
@@ -20,9 +21,15 @@ public final class PetListener implements Listener {
         this.service = service;
     }
 
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void join(PlayerJoinEvent event) {
+        service.loadPlayer(event.getPlayer());
+    }
+
     @EventHandler
     public void quit(PlayerQuitEvent event) {
         service.remove(event.getPlayer(), "QUIT");
+        service.data.unload(event.getPlayer());
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -44,14 +51,9 @@ public final class PetListener implements Listener {
     public void death(EntityDeathEvent event) {
         var c = service.entities.get(event.getEntity().getUniqueId());
         if (c == null) return;
-        int delay = c.pet.growth().stages().get(c.progress.level() - 1).respawnSeconds();
-        if (delay > 0) {
-            service.data.setRespawnAt(c.owner, c.pet, System.currentTimeMillis() + delay * 1000L);
-            c.owner.sendMessage("§e" + c.pet.name() + " 需要休息 " + delay + " 秒");
-        }
         event.getDrops().clear();
         event.setDroppedExp(0);
-        service.remove(c.owner, "DEATH");
+        service.downed(c);
     }
 
     @EventHandler
@@ -82,7 +84,14 @@ public final class PetListener implements Listener {
     public void damage(EntityDamageEvent event) {
         var victimPet = service.entities.get(event.getEntity().getUniqueId());
         if (!(event instanceof EntityDamageByEntityEvent hit)) {
-            if (victimPet != null) victimPet.fire("Damaged");
+            if (victimPet != null) {
+                victimPet.fire("Damaged");
+                if (event.isCancelled()) return;
+                if (fatal(event, victimPet)) {
+                    event.setCancelled(true);
+                    service.downed(victimPet);
+                }
+            }
             return;
         }
         var source = hit.getDamageSource().getCausingEntity();
@@ -102,7 +111,15 @@ public final class PetListener implements Listener {
             event.setCancelled(true);
             return;
         }
-        if (victimPet != null) victimPet.fire("Damaged");
+        if (victimPet != null) {
+            victimPet.fire("Damaged");
+            if (event.isCancelled()) return;
+            if (fatal(event, victimPet)) {
+                event.setCancelled(true);
+                service.downed(victimPet);
+                return;
+            }
+        }
         if (victimPet != null && victimPet.pet.combat().defend()) service.engage(victimPet, source);
         if (event.getEntity() instanceof Player owner) {
             var c = service.active.get(owner.getUniqueId());
@@ -115,5 +132,9 @@ public final class PetListener implements Listener {
                 attacker.fire("Attack");
             }
         }
+    }
+
+    private boolean fatal(EntityDamageEvent event, Companion victim) {
+        return event.getFinalDamage() >= victim.mob.getHealth() - 0.0001;
     }
 }

@@ -271,6 +271,7 @@ public final class PetService implements LiuPetsAPI {
 
     public void start() {
         applyCatalog(PetCatalog.read(petsFolder()), null, false);
+        for (var player : Bukkit.getOnlinePlayers()) data.load(player, pets);
         if (Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
             var expansion = new PetPlaceholders();
             if (expansion.register()) placeholders = expansion;
@@ -370,6 +371,11 @@ public final class PetService implements LiuPetsAPI {
         items = new CraftEngineItems(log);
         pets = loaded;
         menus.refresh(pets, items);
+        if (sender != null && !data.reloadStorage()) {
+            log.warning("存储配置重载失败，继续使用原存储方式");
+        } else if (sender != null) {
+            for (var player : Bukkit.getOnlinePlayers()) data.load(player, pets);
+        }
 
         log.info("已加载 " + pets.size() + " 只宠物");
         if (sender != null) sender.sendMessage("§a已重载 " + pets.size() + " 只宠物");
@@ -382,6 +388,7 @@ public final class PetService implements LiuPetsAPI {
             placeholders.unregister();
             placeholders = null;
         }
+        data.close();
     }
 
     private void clearPets() {
@@ -406,6 +413,27 @@ public final class PetService implements LiuPetsAPI {
         catch (RuntimeException | LinkageError e) { log.warning(e.toString()); }
         finally { if (!c.mob.isDead()) c.mob.remove(); }
         publish(p,Action.REMOVE,c.pet,c.mob.getUniqueId(),reason);
+    }
+
+    void loadPlayer(Player player) {
+        data.load(player, pets);
+    }
+
+    /** A companion is knocked out instead of dying permanently; equipment and growth are retained. */
+    void downed(Companion c) {
+        if (active.get(c.owner.getUniqueId()) != c) return;
+        if (c.riding()) c.model.dismount(c.owner);
+        int delay = c.pet.growth().stages().get(c.progress.level() - 1).respawnSeconds();
+        data.setRespawnAt(c.owner, c.pet, System.currentTimeMillis() + delay * 1000L);
+        c.owner.sendMessage(delay > 0
+                ? "§c✦ " + c.name + " 被击倒了，需要休养 §f" + delay + " §c秒"
+                : "§c✦ " + c.name + " 被击倒了，稍后可以再次召唤");
+        c.owner.sendActionBar(Component.text(delay > 0 ? "伙伴休养中 · " + delay + " 秒" : "伙伴被击倒",
+                NamedTextColor.RED));
+        c.owner.playSound(c.owner.getLocation(), "entity.player.attack.strong", 0.55f, 0.7f);
+        c.mob.getWorld().spawnParticle(org.bukkit.Particle.CLOUD, c.mob.getLocation().add(0, 0.8, 0),
+                12, 0.35, 0.35, 0.35, 0.02);
+        remove(c.owner, "DOWNED");
     }
 
     private boolean summon(Player p, Definition d) {

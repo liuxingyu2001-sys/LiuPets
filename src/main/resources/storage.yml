@@ -1,0 +1,13 @@
+# LiuPets 玩家数据存储
+# pdc   : 只使用玩家 PDC（单服，默认）
+# mysql : 99 / zy / fb 等服务器共享同一份伙伴数据
+storage:
+  type: pdc
+  mysql:
+    host: 127.0.0.1
+    port: 3306
+    database: liupets
+    username: root
+    password: ''
+    table-prefix: liupets_
+    connect-timeout-seconds: 5
