@@ -6,7 +6,7 @@
 
 请在单独的测试服加载。新旧插件同名，不能共存，也不要让新版直接读取旧版数据目录。首次加载生成 plugins/LiuPets/Pets/fox.yml。复制该文件并改 Id 即可新增宠物，子目录也会读取。每位玩家同时召唤一只，下线或该宠物定义被修改或删除时收回。检查配置、加载失败或定义未改变时保留当前伙伴。
 
-- /pets 打开菜单。/pets spawn fox 召唤，/pets revoke 收回。
+- /pets 打开菜单，/pets help 查看游戏内指令说明。/pets spawn fox 召唤，/pets revoke 收回。
 - /pets skill 列出当前宠物技能。/pets skill 治疗 为主人恢复 4 点生命。手动技能共用 20 tick 冷却。
 - /pets validate 仅检查配置格式，/pets reload 检查通过后应用配置。两个命令都需要 liupets.admin。普通玩家默认拥有 liupets.use。Permission 留空即可公开。
 

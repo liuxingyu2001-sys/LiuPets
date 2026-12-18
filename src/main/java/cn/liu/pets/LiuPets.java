@@ -650,7 +650,7 @@ public final class LiuPets extends JavaPlugin implements Listener, LiuPetsAPI {
         boolean admin = sender.hasPermission("liupets.admin");
         List<String> choices = new ArrayList<>();
         if (args.length == 1) {
-            choices.addAll(List.of("info","favorites","mount","dismount","spawn","revoke","skill","name","stay","follow","recall"));
+            choices.addAll(List.of("help","info","favorites","mount","dismount","spawn","revoke","skill","name","stay","follow","recall"));
             if (admin) {
                 choices.add("reload");
                 choices.add("validate");
@@ -673,9 +673,28 @@ public final class LiuPets extends JavaPlugin implements Listener, LiuPetsAPI {
         return choices.stream().filter(s -> s.regionMatches(true,0,prefix,0,prefix.length())).toList();
     }
 
+    private void sendHelp(CommandSender sender) {
+        sender.sendMessage("§3✦ §bLiuPets 指令");
+        sender.sendMessage("§b/pets §7· 打开伙伴图鉴");
+        sender.sendMessage("§b/pets spawn <ID> §7· 召唤伙伴  §b/pets revoke §7· 收回");
+        sender.sendMessage("§b/pets stay §7· 原地待命  §b/pets follow §7· 恢复跟随  §b/pets recall §7· 召回");
+        sender.sendMessage("§b/pets mount §7· 骑乘  §b/pets dismount §7· 下坐骑");
+        sender.sendMessage("§b/pets skill [名称] §7· 查看或施放伙伴技能");
+        sender.sendMessage("§b/pets name <名称> §7· 改名，使用 - 恢复默认名字");
+        sender.sendMessage("§b/pets info [ID] §7· 伙伴详情  §b/pets favorites §7· 我的收藏");
+        if (!sender.hasPermission("liupets.admin")) return;
+        sender.sendMessage("§e管理指令");
+        sender.sendMessage("§b/pets validate §7· 检查配置  §b/pets reload §7· 应用配置");
+        sender.sendMessage("§b/pets unlock|lock <玩家> <ID> §7· 发放或撤销直接授权");
+        sender.sendMessage("§b/pets xp <玩家> <ID> <数量> §7· 发放经验");
+        sender.sendMessage("§b/pets check <玩家> <ID> §7· 查看授权、条件与成长");
+    }
+
     @Override public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (PetRewards.handle(this,sender,args)) return true;
-        if (args.length == 1 && (args[0].equalsIgnoreCase("reload") || args[0].equalsIgnoreCase("validate"))
+        if (args.length == 1 && args[0].equalsIgnoreCase("help")) {
+            sendHelp(sender);
+        } else if (args.length == 1 && (args[0].equalsIgnoreCase("reload") || args[0].equalsIgnoreCase("validate"))
                 && sender.hasPermission("liupets.admin")) {
             readCatalog(sender, args[0].equalsIgnoreCase("validate"));
         } else if (sender instanceof Player p) {
@@ -697,20 +716,21 @@ public final class LiuPets extends JavaPlugin implements Listener, LiuPetsAPI {
             } else if (args[0].equalsIgnoreCase("stay") || args[0].equalsIgnoreCase("follow")) {
                 boolean enabled = args[0].equalsIgnoreCase("follow");
                 p.sendMessage(follow(p,enabled) ? (enabled ? "§a伙伴已开始跟随" : "§e伙伴将原地待命") : "§7尚未召唤伙伴");
-            } else if (args[0].equalsIgnoreCase("name") && c != null) {
-                if (args.length < 2) p.sendMessage("§e/pets name <新名字>  §7用 - 恢复默认名字");
+            } else if (args[0].equalsIgnoreCase("name")) {
+                if (c == null) p.sendMessage("§e请先召唤伙伴");
+                else if (args.length < 2) p.sendMessage("§e/pets name <新名字>  §7用 - 恢复默认名字");
                 else {
                     String name = String.join(" ", Arrays.copyOfRange(args, 1, args.length));
                     p.sendMessage(rename(p,c.pet.id(),name.equals("-") ? "" : name)
                             ? "§a伙伴名字已改为 " + c.name : "§c名字限 1 至 16 个字符，不支持颜色代码和控制字符");
                 }
-            }
-            else if (args.length == 2 && args[0].equalsIgnoreCase("spawn")) summon(p, pets.get(args[1]));
-            else if (args[0].equalsIgnoreCase("skill") && c != null) {
-                if (args.length != 2 || !c.pet.skills().containsKey("Signals." + args[1]))
+            } else if (args.length == 2 && args[0].equalsIgnoreCase("spawn")) summon(p, pets.get(args[1]));
+            else if (args[0].equalsIgnoreCase("skill")) {
+                if (c == null) p.sendMessage("§e请先召唤伙伴");
+                else if (args.length != 2 || !c.pet.skills().containsKey("Signals." + args[1]))
                     p.sendMessage("可用技能 " + c.pet.skills().keySet().stream().filter(k -> k.startsWith("Signals.")).map(k -> k.substring(8)).toList());
                 else if (!cast(p,args[1])) p.sendMessage("§e技能冷却中或暂不可用");
-            } else p.sendMessage("/pets | /pets spawn <ID> | /pets revoke | /pets skill [名称]");
+            } else p.sendMessage("§e未知指令，输入 §b/pets help §e查看用法");
         }
         return true;
     }

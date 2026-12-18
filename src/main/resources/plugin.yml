@@ -8,6 +8,7 @@ commands:
     aliases: [pets, lpets]
     description: 打开宠物菜单
     permission: liupets.use
+    permission-message: '§c你没有使用 LiuPets 的权限'
 permissions:
   liupets.use:
     default: true
