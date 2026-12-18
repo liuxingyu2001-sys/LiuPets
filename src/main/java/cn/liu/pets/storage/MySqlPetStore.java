@@ -86,7 +86,7 @@ final class MySqlPetStore implements AutoCloseable {
     synchronized Map<String, PetRecord> load(UUID player) throws SQLException {
         var result = new LinkedHashMap<String, PetRecord>();
         String sql = "SELECT pet_id, xp, bond, favorite, granted, respawn_at, display_name,"
-                + " armor_head, armor_chest, armor_legs, armor_feet FROM " + table + " WHERE player_uuid = ?";
+                + " armor_head, armor_chest, armor_legs, armor_feet, revision FROM " + table + " WHERE player_uuid = ?";
         try (PreparedStatement statement = connection().prepareStatement(sql)) {
             statement.setString(1, player.toString());
             try (ResultSet rows = statement.executeQuery()) {
@@ -103,6 +103,7 @@ final class MySqlPetStore implements AutoCloseable {
                         var item = decode(rows.getBytes(8 + i), player, petId, ARMOR[i]);
                         if (item != null) record.armor.put(ARMOR[i], item);
                     }
+                    record.revision = rows.getLong(12);
                     result.put(petId, record);
                 }
             }
@@ -111,30 +112,59 @@ final class MySqlPetStore implements AutoCloseable {
     }
 
     synchronized void save(UUID player, String petId, PetRecord record) throws SQLException {
+        if (record.revision > 0) {
+            update(player, petId, record);
+            return;
+        }
         String sql = "INSERT INTO " + table + " (player_uuid, pet_id, xp, bond, favorite, granted,"
                 + " respawn_at, display_name, armor_head, armor_chest, armor_legs, armor_feet, revision, updated_at)"
                 + " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)"
-                + " ON DUPLICATE KEY UPDATE xp=VALUES(xp), bond=VALUES(bond), favorite=VALUES(favorite),"
-                + " granted=VALUES(granted), respawn_at=VALUES(respawn_at), display_name=VALUES(display_name),"
-                + " armor_head=VALUES(armor_head), armor_chest=VALUES(armor_chest), armor_legs=VALUES(armor_legs),"
-                + " armor_feet=VALUES(armor_feet), revision=revision+1, updated_at=VALUES(updated_at)";
+                ;
         try (PreparedStatement statement = connection().prepareStatement(sql)) {
             statement.setString(1, player.toString());
             statement.setString(2, petId);
-            statement.setInt(3, record.xp);
-            statement.setInt(4, record.bond);
-            statement.setBoolean(5, record.favorite);
-            statement.setBoolean(6, record.granted);
-            statement.setLong(7, record.respawnAt);
-            if (record.displayName == null) statement.setNull(8, Types.VARCHAR);
-            else statement.setString(8, record.displayName);
-            for (int i = 0; i < ARMOR.length; i++) {
-                byte[] bytes = encode(record.armor.get(ARMOR[i]), player, petId, ARMOR[i]);
-                if (bytes == null) statement.setNull(9 + i, Types.BLOB);
-                else statement.setBytes(9 + i, bytes);
-            }
+            bindValues(statement, player, petId, record, 3);
             statement.setLong(13, System.currentTimeMillis());
-            statement.executeUpdate();
+            try {
+                statement.executeUpdate();
+            } catch (SQLException e) {
+                if (e.getSQLState() != null && e.getSQLState().startsWith("23"))
+                    throw new SQLException("共享记录已存在或版本不匹配，拒绝覆盖", e);
+                throw e;
+            }
+            record.revision = 1;
+        }
+    }
+
+    private void update(UUID player, String petId, PetRecord record) throws SQLException {
+        String sql = "UPDATE " + table + " SET xp=?, bond=?, favorite=?, granted=?, respawn_at=?, display_name=?,"
+                + " armor_head=?, armor_chest=?, armor_legs=?, armor_feet=?, revision=revision+1, updated_at=?"
+                + " WHERE player_uuid=? AND pet_id=? AND revision=?";
+        try (PreparedStatement statement = connection().prepareStatement(sql)) {
+            bindValues(statement, player, petId, record, 1);
+            statement.setLong(11, System.currentTimeMillis());
+            statement.setString(12, player.toString());
+            statement.setString(13, petId);
+            statement.setLong(14, record.revision);
+            if (statement.executeUpdate() != 1)
+                throw new SQLException("共享记录已被其他服务器更新，拒绝写入旧版本 revision=" + record.revision);
+            record.revision++;
+        }
+    }
+
+    private void bindValues(PreparedStatement statement, UUID player, String petId, PetRecord record, int start)
+            throws SQLException {
+        statement.setInt(start, record.xp);
+        statement.setInt(start + 1, record.bond);
+        statement.setBoolean(start + 2, record.favorite);
+        statement.setBoolean(start + 3, record.granted);
+        statement.setLong(start + 4, record.respawnAt);
+        if (record.displayName == null) statement.setNull(start + 5, Types.VARCHAR);
+        else statement.setString(start + 5, record.displayName);
+        for (int i = 0; i < ARMOR.length; i++) {
+            byte[] bytes = encode(record.armor.get(ARMOR[i]), player, petId, ARMOR[i]);
+            if (bytes == null) statement.setNull(start + 6 + i, Types.BLOB);
+            else statement.setBytes(start + 6 + i, bytes);
         }
     }
 

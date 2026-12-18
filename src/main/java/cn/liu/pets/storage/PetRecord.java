@@ -13,6 +13,7 @@ final class PetRecord {
     boolean favorite;
     boolean granted;
     long respawnAt;
+    long revision;
     String displayName;
     final Map<EquipmentSlot, ItemStack> armor = new EnumMap<>(EquipmentSlot.class);
 
