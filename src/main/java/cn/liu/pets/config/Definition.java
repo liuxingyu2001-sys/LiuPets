@@ -10,7 +10,7 @@ public record Definition(String id, String name, String permission, Class<? exte
                   String model, boolean mountable, String mountType, String mountPermission,
                   Material icon, String customIcon, Integer modelData, List<String> description,
                    String food, String skill, int level, double health, double speed, double distance,
-                  double teleport, boolean invulnerable, Combat combat, Growth growth,
+                  double teleport, boolean invulnerable, boolean silent, Combat combat, Growth growth,
                   Map<String,SkillConfig> skills, Map<Integer,SkillConfig> timers) {
     public static Definition load(File file, YamlConfiguration y) {
         for (String section : List.of("Skills","Levels","Icon","Experience","mcMMO","Combat","Skills.Timer","Skills.Signals")) {
@@ -24,7 +24,7 @@ public record Definition(String id, String name, String permission, Class<? exte
         for (String field : List.of("Experience.Kill","Experience.Feed","mcMMO.Level")) {
             if (y.contains(field) && !y.isInt(field)) throw new IllegalArgumentException(field + " 应为整数");
         }
-        for (String field : List.of("Mountable","Invulnerable")) {
+        for (String field : List.of("Mountable","Invulnerable","Silent")) {
             if (y.contains(field) && !y.isBoolean(field)) throw new IllegalArgumentException(field + " 应为 true 或 false");
         }
         String id = y.getString("Id", file.getName().replaceFirst("[.]yml$", ""));
@@ -84,7 +84,7 @@ public record Definition(String id, String name, String permission, Class<? exte
                 y.getString("MountPermission", ""), icon, y.getString("Icon.CraftEngine", ""),
                 y.isInt("Icon.CustomModelData") ? y.getInt("Icon.CustomModelData") : null,
                 List.copyOf(y.getStringList("Icon.Description")), y.getString("Food", ""), skill, level, health, speed, distance, teleport,
-                y.getBoolean("Invulnerable"), Combat.load(y), Growth.load(y,health), skills, timers);
+                y.getBoolean("Invulnerable"), y.getBoolean("Silent", true), Combat.load(y), Growth.load(y,health), skills, timers);
     }
 
     public boolean allowed(Player player) {

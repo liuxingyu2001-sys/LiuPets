@@ -613,6 +613,7 @@ public final class PetService implements LiuPetsAPI {
                 m.setPersistent(false);
                 m.setRemoveWhenFarAway(false);
                 m.setCanPickupItems(false);
+                m.setSilent(d.silent());
                 m.setInvulnerable(d.invulnerable());
                 m.setMaxHealth(hp);
                 m.setHealth(hp);

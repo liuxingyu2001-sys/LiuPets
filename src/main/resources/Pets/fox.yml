@@ -11,6 +11,8 @@ Health: 24
 Speed: 0.30
 Distance: 5
 TeleportDistance: 24
+# 默认屏蔽该实体自身的原版空闲、受击、脚步等声音；MythicMobs/ModelEngine 另播的音效不受影响
+Silent: true
 Combat:
   Enabled: true
   Damage: 4

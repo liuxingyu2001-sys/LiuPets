@@ -23,6 +23,8 @@ Health: 100
 Speed: 0.30
 Distance: 6
 TeleportDistance: 24
+# 默认屏蔽 HUSK 实体自身的原版声音，只保留 MythicMobs 技能播放的音效
+Silent: true
 
 Combat:
   Enabled: true

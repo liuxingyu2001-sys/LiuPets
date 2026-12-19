@@ -110,6 +110,7 @@ Speed: 0.3
 Distance: 5
 TeleportDistance: 24
 Invulnerable: false
+Silent: true
 Combat:
   Enabled: true
   Damage: 4
@@ -131,6 +132,8 @@ Skills:
 ```
 
 删除 Model 行即可使用原版外观。模型资源由 ModelEngine 加载。Entity 必须是可生成的 Mob，建议使用温和生物。插件移除默认 AI，使用 Paper 寻路跟随。Distance 和 TeleportDistance 单位为格。被地形挡住且约 3 秒没有进展时，伙伴会带粒子与音效传送到主人身边，避免永久走失。
+
+`Silent` 控制是否屏蔽宠物实体自身的原版声音，默认 `true`：空闲叫声、受击声、死亡声、脚步与攻击声等都由实体静音标记拦截，避免 Hana 等 ModelEngine 外观下仍传出 HUSK 原版叫声。插件自己的提示音、ModelEngine 模型音效和 MythicMobs 技能里直接播放的音效不受影响。确实需要原版叫声时可单独写 `Silent: false`，改完执行 `/pets reload`；设为 `false` 的伙伴正在运行时重载会重新召唤以应用该设置。
 
 动作可以是单个字符串或列表。hearts 显示粒子，heal:数值 治疗主人，mm:技能名 或裸技能名调用现有 MM 技能。`random:分支1,分支2,...` 每次触发随机选择一个分支，例如 `random:heal:2,heal:3` 或 Hana 的四个战斗技能轮换。施法者是宠物实体。Attack 由主人直接攻击触发，RangedAttack 由 RANGER 伙伴的自动射击触发，Damaged 由宠物受伤触发，若该触发中的 MythicMobs 技能执行 `CancelEvent`，则真正取消本次伤害；Interact 由主人左键或潜行右键触发（普通右键只打开面板），Despawn 仅手动收回时触发。Timer 使用 tick 周期。依赖 MM 生物专属变量、仇恨、主人或目标的技能需要调整。技能调用失败会在日志中提示一次。
 

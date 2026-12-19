@@ -17,6 +17,8 @@ Health: 40
 Speed: 0.30
 Distance: 6
 TeleportDistance: 24
+# 默认屏蔽 SKELETON 实体自身的原版声音，只保留技能播放的音效
+Silent: true
 
 Combat:
   Enabled: true
